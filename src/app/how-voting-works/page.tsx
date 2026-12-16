@@ -28,16 +28,15 @@ const STEPS: ProcessStep[] = [
     title: "Submissions",
     bullets: [
       <>
-        <B>Submit your own topic ideas</B> in this app during the Submissions
-        phase (up to the session’s per-person limit, if one is set).
+        <B>Submit your own topic ideas</B> (up to the session’s per-person limit, if one is set)
       </>,
       <>
-        <B>Keep each idea to a short phrase</B> (up to 100 characters)—exact
-        wording comes later.
+        <B>Keep each idea to a short phrase</B> (up to 100 characters). Exact
+        wording comes later
       </>,
       <>
         <B>Submissions appear anonymously</B> as they arrive, with similarity
-        warnings to help avoid duplicates.
+        warnings to help avoid duplicates
       </>,
     ],
   },
@@ -46,18 +45,17 @@ const STEPS: ProcessStep[] = [
     title: "Narrow the ideas",
     bullets: [
       <>
-        <B>Browse the topic pool</B> anonymously (submitters stay hidden){" "}
-        <B>and pick exactly 3 topics</B> you want to see this season.
+        <B>Browse the topic pool and pick exactly 3 topics</B> you want to see
       </>,
       <>
-        <B>Write in 1 topic of your own</B> directly on the ballot if something
-        is missing—it counts as one of your 3 picks.
+        Optionally, <B>write in 1 topic of your own</B> for any last
+        minute additions
       </>,
       <>
-        <B>Edit and re-save your ballot anytime</B> until Round 1 closes.
+        <B>Edit and re-save your ballot anytime</B> until Round 1 closes
       </>,
       <>
-        <B>Any topic with at least 1 vote advances</B> to the next round.
+        <B>Any topic with at least 1 vote advances</B> to the next round
       </>,
     ],
   },
@@ -67,18 +65,16 @@ const STEPS: ProcessStep[] = [
     bullets: [
       <>
         <B>Spend 10 total votes</B> across the Round 1 finalists, just like a
-        normal week of Music League.
+        normal week of Music League
       </>,
       <>
-        <B>Stack votes or spread them out</B>—you must spend all 10 votes to
-        save, and you can revise until Round 2 closes.
+        <B>Stack votes or spread them out</B>. You must spend all 10 votes
       </>,
       <>
-        <B>Vote on the idea itself</B>—submitters stay hidden until voting
-        closes.
+        <B>Edit and re-save your ballot anytime</B> until Round 2 closes
       </>,
       <>
-        <B>The top-voted topics win a spot</B> in the season, and the results
+        <B>The top-voted topics receive a spot</B> in the season, and the results
         page reveals who submitted each one.
       </>,
     ],
@@ -89,10 +85,10 @@ const STEPS: ProcessStep[] = [
     bullets: [
       <>
         <B>Write a preliminary prompt and subprompt</B> to bring to the Zoom if
-        your submitted topic won.
+        your submitted topic(s) won.
       </>,
       <>
-        <B>Iron out the final wording together</B> as a group on the Zoom call.
+        <B>Iron out the final wording together</B> as a group on the Zoom.
       </>,
       <>
         <B>Decide on round ordering and submission deadlines</B>, along with any
@@ -109,11 +105,6 @@ export default function HowVotingWorksPage() {
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
           How voting works
         </h1>
-        <p className="mt-2 text-pretty text-sm text-[color:var(--color-muted)]">
-          Picking next season’s Music League prompts happens in four stages:
-          topic submissions and two anonymous voting rounds here in the app,
-          followed by a group Zoom to finalize the details.
-        </p>
       </header>
 
       <ol className="space-y-4">
