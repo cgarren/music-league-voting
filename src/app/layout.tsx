@@ -36,7 +36,13 @@ async function NavBar() {
         >
           <BrandMark size="sm" />
         </Link>
-        <nav className="flex items-center gap-4 text-sm">
+        <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm">
+          <Link
+            href="/how-voting-works"
+            className="whitespace-nowrap text-[color:var(--color-muted)] transition-colors hover:text-[color:var(--color-foreground)]"
+          >
+            How voting works
+          </Link>
           {admin ? (
             <Link
               href="/admin"
