@@ -15,11 +15,7 @@ type ProcessStep = {
 };
 
 function B({ children }: { children: ReactNode }) {
-  return (
-    <strong className="font-semibold text-[color:var(--color-foreground)]">
-      {children}
-    </strong>
-  );
+  return children;
 }
 
 const STEPS: ProcessStep[] = [
