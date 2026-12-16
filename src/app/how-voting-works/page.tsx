@@ -52,10 +52,7 @@ export default function HowVotingWorksPage() {
   return (
     <div className="mx-auto w-full max-w-2xl px-6 py-10">
       <header className="mb-8 text-center">
-        <span className="rounded-full border border-[color:var(--color-accent)]/40 bg-[color:var(--color-accent)]/10 px-3 py-1 text-xs font-medium tracking-wide text-[color:var(--color-accent)]">
-          Voting guide
-        </span>
-        <h1 className="mt-4 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
           How voting works
         </h1>
         <p className="mt-2 text-pretty text-sm text-[color:var(--color-muted)]">
