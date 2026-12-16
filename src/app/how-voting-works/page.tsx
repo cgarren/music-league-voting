@@ -14,86 +14,90 @@ type ProcessStep = {
   bullets: ReactNode[];
 };
 
+function B({ children }: { children: ReactNode }) {
+  return (
+    <strong className="font-semibold text-[color:var(--color-foreground)]">
+      {children}
+    </strong>
+  );
+}
+
 const STEPS: ProcessStep[] = [
   {
     number: 1,
-    title: "Submissions — Suggest topics",
+    title: "Submissions",
     bullets: [
       <>
-        Submit your own topic ideas in this app during the{" "}
-        <span className="font-medium text-[color:var(--color-foreground)]">
-          Submissions
-        </span>{" "}
+        <B>Submit your own topic ideas</B> in this app during the Submissions
         phase (up to the session’s per-person limit, if one is set).
       </>,
       <>
-        Keep each idea to a short phrase (up to{" "}
-        <span className="font-medium text-[color:var(--color-foreground)]">
-          100 characters
-        </span>
-        )—exact wording comes later.
+        <B>Keep each idea to a short phrase</B> (up to 100 characters)—exact
+        wording comes later.
       </>,
-      "Submissions are displayed anonymously as they arrive, with similarity warnings to help avoid duplicates.",
-      "Before voting starts, the admin cleans up duplicates or noise and promotes the topic pool to Round 1.",
+      <>
+        <B>Submissions appear anonymously</B> as they arrive, with similarity
+        warnings to help avoid duplicates.
+      </>,
     ],
   },
   {
     number: 2,
-    title: "Round 1 — Pick 3 candidates",
+    title: "Narrow the ideas",
     bullets: [
       <>
-        Browse the topic pool anonymously (submitters stay hidden) and pick{" "}
-        <span className="font-medium text-[color:var(--color-foreground)]">
-          exactly 3 topics
-        </span>{" "}
-        you want to see this season.
+        <B>Browse the topic pool</B> anonymously (submitters stay hidden){" "}
+        <B>and pick exactly 3 topics</B> you want to see this season.
       </>,
       <>
-        Missing an idea? You can write in{" "}
-        <span className="font-medium text-[color:var(--color-foreground)]">
-          1 topic of your own
-        </span>{" "}
-        directly on the ballot—it counts as one of your 3 picks.
+        <B>Write in 1 topic of your own</B> directly on the ballot if something
+        is missing—it counts as one of your 3 picks.
       </>,
-      "You can edit and re-save your ballot anytime until Round 1 closes.",
       <>
-        Any topic with{" "}
-        <span className="font-medium text-[color:var(--color-foreground)]">
-          at least 1 vote
-        </span>{" "}
-        advances to Round 2.
+        <B>Edit and re-save your ballot anytime</B> until Round 1 closes.
+      </>,
+      <>
+        <B>Any topic with at least 1 vote advances</B> to the next round.
       </>,
     ],
   },
   {
     number: 3,
-    title: "Round 2 — Spend 10 votes",
+    title: "Vote on favorites",
     bullets: [
       <>
-        Just like a normal week of Music League, you get{" "}
-        <span className="font-medium text-[color:var(--color-foreground)]">
-          10 total votes
-        </span>{" "}
-        to spread across the Round 1 finalists.
+        <B>Spend 10 total votes</B> across the Round 1 finalists, just like a
+        normal week of Music League.
       </>,
-      "Stack all 10 on one favorite or divide them across several—you must spend all 10 votes to save, and you can revise until Round 2 closes.",
-      "Submitters remain hidden during voting so everyone votes on the idea itself.",
-      "Once Round 2 closes, the top-voted topics win a spot in the season and the results page reveals who submitted each one.",
+      <>
+        <B>Stack votes or spread them out</B>—you must spend all 10 votes to
+        save, and you can revise until Round 2 closes.
+      </>,
+      <>
+        <B>Vote on the idea itself</B>—submitters stay hidden until voting
+        closes.
+      </>,
+      <>
+        <B>The top-voted topics win a spot</B> in the season, and the results
+        page reveals who submitted each one.
+      </>,
     ],
   },
   {
     number: 4,
-    title: "Round 3 — Finalize on Zoom",
+    title: "Finalize on Zoom",
     bullets: [
       <>
-        Whoever submitted a winning topic writes a preliminary{" "}
-        <span className="font-medium text-[color:var(--color-foreground)]">
-          prompt and subprompt
-        </span>{" "}
-        to bring to the Zoom.
+        <B>Write a preliminary prompt and subprompt</B> to bring to the Zoom if
+        your submitted topic won.
       </>,
-      "Together on the Zoom call, we iron out the final wording for every prompt.",
-      "As a group, we also decide on round ordering, submission deadlines, and any other season details.",
+      <>
+        <B>Iron out the final wording together</B> as a group on the Zoom call.
+      </>,
+      <>
+        <B>Decide on round ordering and submission deadlines</B>, along with any
+        remaining season details.
+      </>,
     ],
   },
 ];
