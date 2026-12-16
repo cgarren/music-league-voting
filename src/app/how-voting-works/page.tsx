@@ -27,7 +27,7 @@ const STEPS: ProcessStep[] = [
         <B>Submit your own topic ideas</B> (up to the session’s per-person limit, if one is set)
       </>,
       <>
-        <B>Keep each idea to a short phrase</B> (up to 100 characters). Exact
+        Keep each idea to a short phrase (up to 100 characters). Exact
         wording comes later
       </>,
       <>
@@ -44,11 +44,8 @@ const STEPS: ProcessStep[] = [
         <B>Browse the topic pool and pick exactly 3 topics</B> you want to see
       </>,
       <>
-        Optionally, <B>write in 1 topic of your own</B> for any last
+        Optionally, write in 1 topic of your own for any last
         minute additions
-      </>,
-      <>
-        <B>Edit and re-save your ballot anytime</B> until Round 1 closes
       </>,
       <>
         <B>Any topic with at least 1 vote advances</B> to the next round
@@ -64,14 +61,10 @@ const STEPS: ProcessStep[] = [
         normal week of Music League
       </>,
       <>
-        <B>Stack votes or spread them out</B>. You must spend all 10 votes
+        You must spend all 10 votes, whether stacked or spread out
       </>,
       <>
-        <B>Edit and re-save your ballot anytime</B> until Round 2 closes
-      </>,
-      <>
-        <B>The top-voted topics receive a spot</B> in the season, and the results
-        page reveals who submitted each one.
+        <B>The top-voted topics receive a spot</B> in the season
       </>,
     ],
   },
@@ -81,14 +74,14 @@ const STEPS: ProcessStep[] = [
     bullets: [
       <>
         <B>Write a preliminary prompt and subprompt</B> to bring to the Zoom if
-        your submitted topic(s) won.
+        your submitted topic(s) won
       </>,
       <>
-        <B>Iron out the final wording together</B> as a group on the Zoom.
+        <B>Iron out the final wording together</B> as a group on the Zoom
       </>,
       <>
-        <B>Decide on round ordering and submission deadlines</B>, along with any
-        remaining season details.
+        <B>Decide on round ordering, submission deadlines</B>, and other
+        season details
       </>,
     ],
   },
