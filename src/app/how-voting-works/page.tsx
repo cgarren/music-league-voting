@@ -45,7 +45,7 @@ const STEPS: ProcessStep[] = [
     title: "Narrow the ideas",
     bullets: [
       <>
-        <B>Browse the topic pool and pick exactly 3 topics</B> you want to see
+        <B>Browse the topic pool and pick exactly 3 topics</B> you want to see from the shuffled and anonymized list
       </>,
       <>
         Optionally, write in 1 topic of your own for any last
