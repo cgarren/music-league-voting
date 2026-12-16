@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition, useMemo, useSyncExternalStore } from "react";
 import { submitRound1Ballot } from "@/app/actions/vote";
 import { DeadlineNotice } from "@/components/DeadlineNotice";
 import { formatTopicDisplay } from "@/lib/formatTopicDisplay";
 import { findSimilarItems } from "@/lib/similarity";
 import { normalizeTopic } from "@/lib/normalize";
+import { shuffle, orderByKeys } from "@/lib/shuffle";
 
 type Topic = {
     id: string;
@@ -19,6 +20,18 @@ type UserTopic = {
 
 const REQUIRED_PICKS = 3;
 const USER_TOPIC_MAX_LEN = 100;
+
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
+function useIsClient(): boolean {
+    return useSyncExternalStore(
+        emptySubscribe,
+        getClientSnapshot,
+        getServerSnapshot,
+    );
+}
 
 export function Round1Ballot({
     sessionId,
@@ -47,6 +60,7 @@ export function Round1Ballot({
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const [justSaved, setJustSaved] = useState(false);
+    const isClient = useIsClient();
 
     // The textarea acts like a checkbox toggled by content: non-empty trim ⇒
     // selected. We always derive from `userText` so the UI can never
@@ -227,35 +241,25 @@ export function Round1Ballot({
             ) : null}
 
             <ul className="space-y-2">
-                {topics.map((t) => {
-                    const isSelected = selected.has(t.id);
-                    return (
-                        <li key={t.id}>
-                            <button
-                                type="button"
-                                onClick={() => toggle(t.id)}
-                                className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${
-                                    isSelected
-                                        ? "border-[color:var(--color-accent)] bg-[color:var(--color-accent)]/10"
-                                        : "border-[color:var(--color-border)] bg-[color:var(--color-surface)] hover:border-[color:var(--color-accent)]/60"
-                                }`}
-                            >
+                {isClient ? (
+                    <ShuffledTopicList
+                        key={sessionId}
+                        topics={topics}
+                        selected={selected}
+                        onToggle={toggle}
+                    />
+                ) : (
+                    topics.map((t) => (
+                        <li key={t.id} aria-hidden="true">
+                            <div className="w-full rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-surface)] px-4 py-3">
                                 <div className="flex items-start gap-3">
-                                    <CheckBox checked={isSelected} />
-                                    {/* min-w-0 + wrap-anywhere so a single
-                                        very long word (legal in
-                                        user-submitted topics) wraps inside
-                                        the card instead of pushing past it. */}
-                                    <div className="min-w-0 flex-1 wrap-anywhere">
-                                        <p className="text-sm font-medium text-pretty">
-                                            {formatTopicDisplay(t.topic_text)}
-                                        </p>
-                                    </div>
+                                    <span className="mt-0.5 inline-flex h-5 w-5 flex-none rounded-md border border-[color:var(--color-border)]" />
+                                    <div className="h-5 w-2/3 animate-pulse rounded bg-[color:var(--color-border)]/70" />
                                 </div>
-                            </button>
+                            </div>
                         </li>
-                    );
-                })}
+                    ))
+                )}
 
                 <li>
                     <div
@@ -339,6 +343,62 @@ export function Round1Ballot({
                 </li>
             </ul>
         </div>
+    );
+}
+
+function ShuffledTopicList({
+    topics,
+    selected,
+    onToggle,
+}: {
+    topics: Topic[];
+    selected: Set<string>;
+    onToggle: (id: string) => void;
+}) {
+    // Capture a randomized ID order once on client mount (per page load /
+    // refresh). Reconciling against `topics` keeps the visual order stable
+    // when saving the ballot triggers a server revalidation.
+    const [orderedIds] = useState<string[]>(() =>
+        shuffle(topics.map((t) => t.id)),
+    );
+
+    const orderedTopics = useMemo(
+        () => orderByKeys(topics, orderedIds, (t) => t.id),
+        [topics, orderedIds],
+    );
+
+    return (
+        <>
+            {orderedTopics.map((t) => {
+                const isSelected = selected.has(t.id);
+                return (
+                    <li key={t.id}>
+                        <button
+                            type="button"
+                            onClick={() => onToggle(t.id)}
+                            className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${
+                                isSelected
+                                    ? "border-[color:var(--color-accent)] bg-[color:var(--color-accent)]/10"
+                                    : "border-[color:var(--color-border)] bg-[color:var(--color-surface)] hover:border-[color:var(--color-accent)]/60"
+                            }`}
+                        >
+                            <div className="flex items-start gap-3">
+                                <CheckBox checked={isSelected} />
+                                {/* min-w-0 + wrap-anywhere so a single
+                                    very long word (legal in
+                                    user-submitted topics) wraps inside
+                                    the card instead of pushing past it. */}
+                                <div className="min-w-0 flex-1 wrap-anywhere">
+                                    <p className="text-sm font-medium text-pretty">
+                                        {formatTopicDisplay(t.topic_text)}
+                                    </p>
+                                </div>
+                            </div>
+                        </button>
+                    </li>
+                );
+            })}
+        </>
     );
 }
 
