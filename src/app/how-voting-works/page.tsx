@@ -70,6 +70,10 @@ const STEPS: ProcessStep[] = [
         You must spend all of your votes, whether stacked or spread out
       </>,
       <>
+        If enabled for the session, you may also get a separate pool of{" "}
+        <B>downvotes</B> to spend on top of your normal votes
+      </>,
+      <>
         <B>The top-voted topics receive a spot</B> in the season
       </>,
     ],

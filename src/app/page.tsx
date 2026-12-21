@@ -6,7 +6,11 @@ import {
     type Phase,
 } from "@/lib/session";
 import { pluralize } from "@/lib/pluralize";
-import { DEFAULT_ROUND1_VOTES, DEFAULT_ROUND2_VOTES } from "@/lib/votingConfig";
+import {
+    DEFAULT_ROUND1_VOTES,
+    DEFAULT_ROUND2_NEGATIVE_VOTES,
+    DEFAULT_ROUND2_VOTES,
+} from "@/lib/votingConfig";
 import { BrandMark } from "@/components/BrandMark";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
@@ -94,6 +98,7 @@ function getPhaseCopy(
     phase: Phase,
     r1Votes: number,
     r2Votes: number,
+    r2NegativeVotes: number,
 ): PhaseCopy {
     if (phase === "round1") {
         return {
@@ -110,15 +115,20 @@ function getPhaseCopy(
         };
     }
     if (phase === "round2") {
+        const hasNeg = r2NegativeVotes > 0;
         return {
             badge: "Round 2 open",
             loggedIn: {
                 headline: "Vote now",
-                sub: `Only a few topics from Round 1 survived. Spend ${r2Votes} ${pluralize(r2Votes, "vote", "votes")} however you like.`,
+                sub: hasNeg
+                    ? `Only a few topics from Round 1 survived. Spend ${r2Votes} ${pluralize(r2Votes, "upvote", "upvotes")} and ${r2NegativeVotes} ${pluralize(r2NegativeVotes, "downvote", "downvotes")} however you like.`
+                    : `Only a few topics from Round 1 survived. Spend ${r2Votes} ${pluralize(r2Votes, "vote", "votes")} however you like.`,
             },
             loggedOut: {
                 headline: "Round 2 is in progress",
-                sub: `Sign in with Google to cast your ballot — you’ll distribute ${r2Votes} ${pluralize(r2Votes, "vote", "votes")} across the finalists.`,
+                sub: hasNeg
+                    ? `Sign in with Google to cast your ballot — you’ll distribute ${r2Votes} ${pluralize(r2Votes, "upvote", "upvotes")} and ${r2NegativeVotes} ${pluralize(r2NegativeVotes, "downvote", "downvotes")} across the finalists.`
+                    : `Sign in with Google to cast your ballot — you’ll distribute ${r2Votes} ${pluralize(r2Votes, "vote", "votes")} across the finalists.`,
             },
             cta: { href: "/vote/round2", label: "Cast Round 2 ballot" },
         };
@@ -141,6 +151,8 @@ export default async function Home({
               session.phase,
               session.round1_votes_per_user ?? DEFAULT_ROUND1_VOTES,
               session.round2_votes_per_user ?? DEFAULT_ROUND2_VOTES,
+              session.round2_negative_votes_per_user ??
+                  DEFAULT_ROUND2_NEGATIVE_VOTES,
           )
         : null;
     const params = await searchParams;

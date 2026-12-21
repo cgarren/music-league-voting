@@ -14,6 +14,8 @@ export type LiveResultsRow = {
   topic_text: string;
   submitter: string | null;
   value: number;
+  positiveVotes?: number;
+  negativeVotes?: number;
 };
 
 export function LiveResults({
@@ -39,9 +41,15 @@ export function LiveResults({
     if (b.value !== a.value) return b.value - a.value;
     return a.topic_text.localeCompare(b.topic_text);
   });
-  const activeRows = sorted.filter((r) => r.value > 0);
-  const idleRows = sorted.filter((r) => r.value === 0);
-  const max = sorted.reduce((m, r) => Math.max(m, r.value), 0);
+  const activeRows = sorted.filter(
+    (r) =>
+      r.value !== 0 || (r.positiveVotes ?? 0) > 0 || (r.negativeVotes ?? 0) > 0,
+  );
+  const idleRows = sorted.filter(
+    (r) =>
+      r.value === 0 && (r.positiveVotes ?? 0) === 0 && (r.negativeVotes ?? 0) === 0,
+  );
+  const maxAbs = sorted.reduce((m, r) => Math.max(m, Math.abs(r.value)), 0);
   const total = sorted.reduce((s, r) => s + r.value, 0);
 
   return (
@@ -80,7 +88,7 @@ export function LiveResults({
                   key={row.topic_id}
                   row={row}
                   index={i}
-                  max={max}
+                  max={maxAbs}
                   unitSingular={unitSingular}
                   unitPlural={unitPlural}
                   accentVar={accentVar}
@@ -105,7 +113,7 @@ export function LiveResults({
                     key={row.topic_id}
                     row={row}
                     index={activeRows.length + i}
-                    max={max}
+                    max={maxAbs}
                     unitSingular={unitSingular}
                     unitPlural={unitPlural}
                     accentVar={accentVar}
@@ -138,7 +146,10 @@ function ChartRow({
   accentVar: string;
   showSubmitter: boolean;
 }) {
-  const pct = max === 0 ? 0 : (row.value / max) * 100;
+  const isNegative = row.value < 0;
+  const pct = max === 0 ? 0 : (Math.abs(row.value) / max) * 100;
+  const hasBreakdown = (row.negativeVotes ?? 0) > 0;
+  const formattedValue = isNegative ? `−${Math.abs(row.value)}` : String(row.value);
   return (
     <li className="flex items-start gap-3 text-sm">
       <span className="mt-0.5 w-6 shrink-0 text-right text-xs tabular-nums text-[color:var(--color-muted)]">
@@ -156,19 +167,38 @@ function ChartRow({
               </p>
             ) : null}
           </div>
-          <span className="shrink-0 text-sm font-semibold tabular-nums">
-            {row.value}
-            <span className="ml-1 text-xs font-normal text-[color:var(--color-muted)]">
-              {pluralize(row.value, unitSingular, unitPlural)}
+          <div className="shrink-0 text-right">
+            <span
+              className={`text-sm font-semibold tabular-nums ${
+                isNegative ? "text-[color:var(--color-downvote)]" : ""
+              }`}
+            >
+              {formattedValue}
+              <span className="ml-1 text-xs font-normal text-[color:var(--color-muted)]">
+                {pluralize(Math.abs(row.value), unitSingular, unitPlural)}
+              </span>
             </span>
-          </span>
+            {hasBreakdown ? (
+              <p className="text-[11px] tabular-nums text-[color:var(--color-muted)]">
+                <span className="text-[color:var(--color-success)]">
+                  +{row.positiveVotes ?? 0}
+                </span>
+                {" / "}
+                <span className="text-[color:var(--color-downvote)]">
+                  −{row.negativeVotes ?? 0}
+                </span>
+              </p>
+            ) : null}
+          </div>
         </div>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[color:var(--color-surface-elevated)]">
           <div
             className="h-full rounded-full"
             style={{
               width: `${pct}%`,
-              backgroundColor: `var(${accentVar})`,
+              backgroundColor: isNegative
+                ? "var(--color-downvote)"
+                : `var(${accentVar})`,
             }}
           />
         </div>

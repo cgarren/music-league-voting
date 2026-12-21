@@ -5,7 +5,11 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/rate-limit";
 import { pluralize } from "@/lib/pluralize";
-import { MAX_ROUND1_VOTES, MAX_ROUND2_VOTES } from "@/lib/votingConfig";
+import {
+  MAX_ROUND1_VOTES,
+  MAX_ROUND2_NEGATIVE_VOTES,
+  MAX_ROUND2_VOTES,
+} from "@/lib/votingConfig";
 
 // ----------------------- Round 1 ---------------------------------------------
 
@@ -90,10 +94,11 @@ export async function submitRound1Ballot(payload: {
 
 // ----------------------- Round 2 ---------------------------------------------
 
-// Round 2 ballots must assign exactly `sessions.round2_votes_per_user` votes
-// total. Partial ballots are rejected so voters don't dilute their own
-// influence. The DB trigger caps the upper bound; this action enforces the
-// exact total too.
+// Round 2 ballots must assign exactly `sessions.round2_votes_per_user` positive
+// votes AND (when enabled) exactly `sessions.round2_negative_votes_per_user`
+// negative votes. Partial ballots are rejected so voters don't dilute their
+// own influence. The `submit_round2_ballot` RPC commits the wipe + reinsert
+// atomically, and the DB trigger enforces both pool caps and R1 survivorship.
 
 const round2PayloadSchema = z.object({
   session_id: z.string().uuid(),
@@ -101,16 +106,19 @@ const round2PayloadSchema = z.object({
     .array(
       z.object({
         topic_id: z.string().uuid(),
-        weight: z.number().int().min(0).max(MAX_ROUND2_VOTES),
+        weight: z
+          .number()
+          .int()
+          .min(-MAX_ROUND2_NEGATIVE_VOTES)
+          .max(MAX_ROUND2_VOTES),
       }),
     )
     .max(500),
 });
 
 /**
- * Replaces the caller's Round 2 allocations. Expects a full ballot
- * (topic_id + weight for every changed topic). Zero-weight entries are
- * deleted. Total vote weight must equal the session's configured total.
+ * Replaces the caller's Round 2 allocations atomically via
+ * `submit_round2_ballot`. Positive and negative pools are validated separately.
  */
 export async function submitRound2Ballot(payload: {
   session_id: string;
@@ -126,38 +134,53 @@ export async function submitRound2Ballot(payload: {
 
   const { data: session } = await supabase
     .from("sessions")
-    .select("round2_votes_per_user")
+    .select("round2_votes_per_user, round2_negative_votes_per_user")
     .eq("id", parsed.session_id)
     .maybeSingle();
   if (!session) throw new Error("Session not found.");
 
-  const requiredVotes = session.round2_votes_per_user;
-  const totalWeight = parsed.allocations.reduce((s, a) => s + a.weight, 0);
-  if (totalWeight !== requiredVotes) {
+  const seenTopics = new Set<string>();
+  for (const a of parsed.allocations) {
+    if (seenTopics.has(a.topic_id)) {
+      throw new Error("Duplicate topic in Round 2 ballot.");
+    }
+    seenTopics.add(a.topic_id);
+  }
+
+  const requiredPos = session.round2_votes_per_user;
+  const requiredNeg = session.round2_negative_votes_per_user;
+  const positiveSum = parsed.allocations.reduce(
+    (s, a) => s + (a.weight > 0 ? a.weight : 0),
+    0,
+  );
+  const negativeSum = parsed.allocations.reduce(
+    (s, a) => s + (a.weight < 0 ? -a.weight : 0),
+    0,
+  );
+
+  if (requiredNeg === 0 && negativeSum > 0) {
+    throw new Error("Negative votes are not enabled for this session.");
+  }
+
+  if (positiveSum !== requiredPos) {
+    const unit = requiredNeg > 0 ? ["upvote", "upvotes"] : ["vote", "votes"];
     throw new Error(
-      `Round 2 ballot must assign exactly ${requiredVotes} ${pluralize(requiredVotes, "vote", "votes")}.`,
+      `Round 2 ballot must assign exactly ${requiredPos} ${pluralize(requiredPos, unit[0], unit[1])}.`,
     );
   }
 
-  // Simplest reliable approach given trigger-enforced caps: wipe then insert.
-  const { error: delError } = await supabase
-    .from("round2_votes")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("session_id", parsed.session_id);
-  if (delError) throw new Error(delError.message);
-
-  const nonZero = parsed.allocations.filter((a) => a.weight > 0);
-  if (nonZero.length > 0) {
-    const rows = nonZero.map((a) => ({
-      user_id: user.id,
-      topic_id: a.topic_id,
-      session_id: parsed.session_id,
-      weight: a.weight,
-    }));
-    const { error } = await supabase.from("round2_votes").insert(rows);
-    if (error) throw new Error(error.message);
+  if (negativeSum !== requiredNeg) {
+    throw new Error(
+      `Round 2 ballot must assign exactly ${requiredNeg} ${pluralize(requiredNeg, "downvote", "downvotes")}.`,
+    );
   }
+
+  const nonZero = parsed.allocations.filter((a) => a.weight !== 0);
+  const { error } = await supabase.rpc("submit_round2_ballot", {
+    p_session_id: parsed.session_id,
+    p_allocations: nonZero,
+  });
+  if (error) throw new Error(error.message);
 
   revalidatePath("/vote/round2");
   revalidatePath("/");

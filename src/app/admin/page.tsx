@@ -8,10 +8,13 @@ import { pluralize } from "@/lib/pluralize";
 import { RESULTS_RUNNERS_UP_COUNT } from "@/lib/resultsDisplayConfig";
 import {
   DEFAULT_ROUND1_VOTES,
+  DEFAULT_ROUND2_NEGATIVE_VOTES,
   DEFAULT_ROUND2_VOTES,
   MAX_ROUND1_VOTES,
+  MAX_ROUND2_NEGATIVE_VOTES,
   MAX_ROUND2_VOTES,
   MIN_ROUND1_VOTES,
+  MIN_ROUND2_NEGATIVE_VOTES,
   MIN_ROUND2_VOTES,
 } from "@/lib/votingConfig";
 import {
@@ -167,10 +170,18 @@ export default async function AdminPage() {
     ? await fetchVoterRollup(db, session.id, byId)
     : [];
   const r2VoteTotal = round2Rows.reduce((s, r) => s + r.value, 0);
+  const r2PositiveTotal = round2Rows.reduce((s, r) => s + (r.positiveVotes ?? r.value), 0);
+  const r2NegativeTotal = round2Rows.reduce((s, r) => s + (r.negativeVotes ?? 0), 0);
   const maxExistingR1Picks = voters.reduce((m, v) => Math.max(m, v.r1_picks), 0);
   const maxExistingR2Votes = voters.reduce((m, v) => Math.max(m, v.r2_votes), 0);
+  const maxExistingR2Negatives = voters.reduce(
+    (m, v) => Math.max(m, v.r2_downvotes ?? 0),
+    0,
+  );
   const r1VoterCount = voters.filter((v) => v.r1_picks > 0).length;
-  const r2VoterCount = voters.filter((v) => v.r2_votes > 0).length;
+  const r2VoterCount = voters.filter(
+    (v) => v.r2_votes > 0 || (v.r2_downvotes ?? 0) > 0,
+  ).length;
 
   const r1ResultsEl = showVotingData && session ? (
     <LiveResults
@@ -199,7 +210,9 @@ export default async function AdminPage() {
       }
       caption={
         session.phase === "round2"
-          ? `Total votes per topic across all Round 2 ballots. Each voter has ${session.round2_votes_per_user} ${pluralize(session.round2_votes_per_user, "vote", "votes")} to spend.`
+          ? session.round2_negative_votes_per_user > 0
+            ? `Net score per topic across all Round 2 ballots (+${session.round2_votes_per_user} ${pluralize(session.round2_votes_per_user, "upvote", "upvotes")} and −${session.round2_negative_votes_per_user} ${pluralize(session.round2_negative_votes_per_user, "downvote", "downvotes")} per voter).`
+            : `Total votes per topic across all Round 2 ballots. Each voter has ${session.round2_votes_per_user} ${pluralize(session.round2_votes_per_user, "vote", "votes")} to spend.`
           : `Final vote totals per topic (voters see the ${pluralize(
             session.results_podium_count,
             "leading topic",
@@ -266,7 +279,7 @@ export default async function AdminPage() {
               </span>
             </label>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <label className="text-sm font-medium">
                 Round 1 picks per voter
                 <input
@@ -278,12 +291,12 @@ export default async function AdminPage() {
                   className="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-3 py-2 text-sm tabular-nums focus:border-[color:var(--color-accent)] focus:outline-none"
                 />
                 <span className="mt-1 block text-xs font-normal text-[color:var(--color-muted)]">
-                  Between {MIN_ROUND1_VOTES} and {MAX_ROUND1_VOTES}. Default {DEFAULT_ROUND1_VOTES}.
+                  {MIN_ROUND1_VOTES}–{MAX_ROUND1_VOTES}. Default {DEFAULT_ROUND1_VOTES}.
                 </span>
               </label>
 
               <label className="text-sm font-medium">
-                Round 2 votes per voter
+                Round 2 upvotes per voter
                 <input
                   name="round2_votes_per_user"
                   type="number"
@@ -293,7 +306,22 @@ export default async function AdminPage() {
                   className="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-3 py-2 text-sm tabular-nums focus:border-[color:var(--color-accent)] focus:outline-none"
                 />
                 <span className="mt-1 block text-xs font-normal text-[color:var(--color-muted)]">
-                  Between {MIN_ROUND2_VOTES} and {MAX_ROUND2_VOTES}. Default {DEFAULT_ROUND2_VOTES}.
+                  {MIN_ROUND2_VOTES}–{MAX_ROUND2_VOTES}. Default {DEFAULT_ROUND2_VOTES}.
+                </span>
+              </label>
+
+              <label className="text-sm font-medium">
+                Round 2 downvotes per voter
+                <input
+                  name="round2_negative_votes_per_user"
+                  type="number"
+                  min={MIN_ROUND2_NEGATIVE_VOTES}
+                  max={MAX_ROUND2_NEGATIVE_VOTES}
+                  defaultValue={DEFAULT_ROUND2_NEGATIVE_VOTES}
+                  className="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-3 py-2 text-sm tabular-nums focus:border-[color:var(--color-downvote)] focus:outline-none"
+                />
+                <span className="mt-1 block text-xs font-normal text-[color:var(--color-muted)]">
+                  {MIN_ROUND2_NEGATIVE_VOTES}–{MAX_ROUND2_NEGATIVE_VOTES}. Default {DEFAULT_ROUND2_NEGATIVE_VOTES} (disabled).
                 </span>
               </label>
             </div>
@@ -344,7 +372,11 @@ export default async function AdminPage() {
                 <Stat
                   label="R2 voters"
                   value={stats.r2_voter_count}
-                  sub={`${r2VoteTotal} ${pluralize(r2VoteTotal, "vote", "votes")} cast`}
+                  sub={
+                    session.round2_negative_votes_per_user > 0
+                      ? `+${r2PositiveTotal} / −${r2NegativeTotal} (${r2VoteTotal} net)`
+                      : `${r2VoteTotal} ${pluralize(r2VoteTotal, "vote", "votes")} cast`
+                  }
                 />
               </dl>
             ) : null}
@@ -403,8 +435,10 @@ export default async function AdminPage() {
                   phase={session.phase}
                   round1VotesPerUser={session.round1_votes_per_user}
                   round2VotesPerUser={session.round2_votes_per_user}
+                  round2NegativeVotesPerUser={session.round2_negative_votes_per_user}
                   maxExistingR1Picks={maxExistingR1Picks}
                   maxExistingR2Votes={maxExistingR2Votes}
+                  maxExistingR2Negatives={maxExistingR2Negatives}
                   r1VoterCount={r1VoterCount}
                   r2VoterCount={r2VoterCount}
                 />
@@ -613,6 +647,7 @@ export default async function AdminPage() {
                 voters={voters}
                 round1Target={session.round1_votes_per_user}
                 round2Target={session.round2_votes_per_user}
+                round2NegativeTarget={session.round2_negative_votes_per_user}
               />
             </>
           )}
@@ -706,11 +741,24 @@ async function fetchRound2Tallies(
     .select("topic_id, weight")
     .eq("session_id", sessionId);
   const r2TotalsByTopic = new Map<string, number>();
+  const r2PosByTopic = new Map<string, number>();
+  const r2NegByTopic = new Map<string, number>();
   for (const row of r2 ?? []) {
     r2TotalsByTopic.set(
       row.topic_id,
       (r2TotalsByTopic.get(row.topic_id) ?? 0) + row.weight,
     );
+    if (row.weight > 0) {
+      r2PosByTopic.set(
+        row.topic_id,
+        (r2PosByTopic.get(row.topic_id) ?? 0) + row.weight,
+      );
+    } else if (row.weight < 0) {
+      r2NegByTopic.set(
+        row.topic_id,
+        (r2NegByTopic.get(row.topic_id) ?? 0) + -row.weight,
+      );
+    }
   }
 
   return topics
@@ -720,6 +768,8 @@ async function fetchRound2Tallies(
       topic_text: t.topic_text,
       submitter: t.submitter || null,
       value: r2TotalsByTopic.get(t.id) ?? 0,
+      positiveVotes: r2PosByTopic.get(t.id) ?? 0,
+      negativeVotes: r2NegByTopic.get(t.id) ?? 0,
     }));
 }
 
@@ -741,14 +791,26 @@ async function fetchVoterRollup(
     r1Picks.set(row.user_id, (r1Picks.get(row.user_id) ?? 0) + 1);
   }
   const r2VotesByUser = new Map<string, number>();
+  const r2DownvotesByUser = new Map<string, number>();
   for (const row of r2 ?? []) {
-    r2VotesByUser.set(
-      row.user_id,
-      (r2VotesByUser.get(row.user_id) ?? 0) + row.weight,
-    );
+    if (row.weight > 0) {
+      r2VotesByUser.set(
+        row.user_id,
+        (r2VotesByUser.get(row.user_id) ?? 0) + row.weight,
+      );
+    } else if (row.weight < 0) {
+      r2DownvotesByUser.set(
+        row.user_id,
+        (r2DownvotesByUser.get(row.user_id) ?? 0) + -row.weight,
+      );
+    }
   }
 
-  const voterIds = new Set<string>([...r1Picks.keys(), ...r2VotesByUser.keys()]);
+  const voterIds = new Set<string>([
+    ...r1Picks.keys(),
+    ...r2VotesByUser.keys(),
+    ...r2DownvotesByUser.keys(),
+  ]);
   if (voterIds.size === 0) return [];
 
   const rows: VoterRow[] = [];
@@ -760,6 +822,7 @@ async function fetchVoterRollup(
       email: user?.email ?? "—",
       r1_picks: r1Picks.get(id) ?? 0,
       r2_votes: r2VotesByUser.get(id) ?? 0,
+      r2_downvotes: r2DownvotesByUser.get(id) ?? 0,
     });
   }
   return rows;

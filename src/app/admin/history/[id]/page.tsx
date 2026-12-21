@@ -6,7 +6,11 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { PHASE_LABEL, type Phase } from "@/lib/session";
 import { pluralize } from "@/lib/pluralize";
 import { RESULTS_RUNNERS_UP_COUNT } from "@/lib/resultsDisplayConfig";
-import { DEFAULT_ROUND1_VOTES, DEFAULT_ROUND2_VOTES } from "@/lib/votingConfig";
+import {
+  DEFAULT_ROUND1_VOTES,
+  DEFAULT_ROUND2_NEGATIVE_VOTES,
+  DEFAULT_ROUND2_VOTES,
+} from "@/lib/votingConfig";
 import { formatTopicDisplay } from "@/lib/formatTopicDisplay";
 import { LiveResults, type LiveResultsRow } from "../../LiveResults";
 import { VoterRollup, type VoterRow } from "../../VoterRollup";
@@ -148,6 +152,18 @@ export default async function HistoryDetailPage({
     typeof session.round2_votes_per_user === "number"
       ? session.round2_votes_per_user
       : DEFAULT_ROUND2_VOTES;
+  const round2NegativeVotesPerUser =
+    typeof session.round2_negative_votes_per_user === "number"
+      ? session.round2_negative_votes_per_user
+      : DEFAULT_ROUND2_NEGATIVE_VOTES;
+  const r2PositiveTotal = round2Rows.reduce(
+    (s, r) => s + (r.positiveVotes ?? r.value),
+    0,
+  );
+  const r2NegativeTotal = round2Rows.reduce(
+    (s, r) => s + (r.negativeVotes ?? 0),
+    0,
+  );
 
   const r1ResultsEl = showVotingData ? (
     <LiveResults
@@ -284,7 +300,11 @@ export default async function HistoryDetailPage({
               <Stat
                 label="R2 voters"
                 value={stats.r2_voter_count}
-                sub={`${r2VoteTotal} ${pluralize(r2VoteTotal, "vote", "votes")} cast`}
+                sub={
+                  round2NegativeVotesPerUser > 0
+                    ? `+${r2PositiveTotal} / −${r2NegativeTotal} (${r2VoteTotal} net)`
+                    : `${r2VoteTotal} ${pluralize(r2VoteTotal, "vote", "votes")} cast`
+                }
               />
             </dl>
           ) : null}
@@ -307,7 +327,9 @@ export default async function HistoryDetailPage({
                 Round 2 Votes
               </span>
               <span className="mt-1 block font-medium">
-                {round2VotesPerUser} per voter
+                {round2NegativeVotesPerUser > 0
+                  ? `+${round2VotesPerUser} / −${round2NegativeVotesPerUser} per voter`
+                  : `${round2VotesPerUser} per voter`}
               </span>
             </div>
             <div>
@@ -362,6 +384,7 @@ export default async function HistoryDetailPage({
             voters={voters}
             round1Target={round1VotesPerUser}
             round2Target={round2VotesPerUser}
+            round2NegativeTarget={round2NegativeVotesPerUser}
           />
         )}
 
@@ -495,11 +518,24 @@ async function fetchRound2Tallies(
     .select("topic_id, weight")
     .eq("session_id", sessionId);
   const r2TotalsByTopic = new Map<string, number>();
+  const r2PosByTopic = new Map<string, number>();
+  const r2NegByTopic = new Map<string, number>();
   for (const row of r2 ?? []) {
     r2TotalsByTopic.set(
       row.topic_id,
       (r2TotalsByTopic.get(row.topic_id) ?? 0) + row.weight,
     );
+    if (row.weight > 0) {
+      r2PosByTopic.set(
+        row.topic_id,
+        (r2PosByTopic.get(row.topic_id) ?? 0) + row.weight,
+      );
+    } else if (row.weight < 0) {
+      r2NegByTopic.set(
+        row.topic_id,
+        (r2NegByTopic.get(row.topic_id) ?? 0) + -row.weight,
+      );
+    }
   }
 
   return topics
@@ -509,6 +545,8 @@ async function fetchRound2Tallies(
       topic_text: t.topic_text,
       submitter: t.submitter || null,
       value: r2TotalsByTopic.get(t.id) ?? 0,
+      positiveVotes: r2PosByTopic.get(t.id) ?? 0,
+      negativeVotes: r2NegByTopic.get(t.id) ?? 0,
     }));
 }
 
@@ -530,14 +568,26 @@ async function fetchVoterRollup(
     r1Picks.set(row.user_id, (r1Picks.get(row.user_id) ?? 0) + 1);
   }
   const r2VotesByUser = new Map<string, number>();
+  const r2DownvotesByUser = new Map<string, number>();
   for (const row of r2 ?? []) {
-    r2VotesByUser.set(
-      row.user_id,
-      (r2VotesByUser.get(row.user_id) ?? 0) + row.weight,
-    );
+    if (row.weight > 0) {
+      r2VotesByUser.set(
+        row.user_id,
+        (r2VotesByUser.get(row.user_id) ?? 0) + row.weight,
+      );
+    } else if (row.weight < 0) {
+      r2DownvotesByUser.set(
+        row.user_id,
+        (r2DownvotesByUser.get(row.user_id) ?? 0) + -row.weight,
+      );
+    }
   }
 
-  const voterIds = new Set<string>([...r1Picks.keys(), ...r2VotesByUser.keys()]);
+  const voterIds = new Set<string>([
+    ...r1Picks.keys(),
+    ...r2VotesByUser.keys(),
+    ...r2DownvotesByUser.keys(),
+  ]);
   if (voterIds.size === 0) return [];
 
   const rows: VoterRow[] = [];
@@ -549,6 +599,7 @@ async function fetchVoterRollup(
       email: user?.email ?? "—",
       r1_picks: r1Picks.get(id) ?? 0,
       r2_votes: r2VotesByUser.get(id) ?? 0,
+      r2_downvotes: r2DownvotesByUser.get(id) ?? 0,
     });
   }
   return rows;

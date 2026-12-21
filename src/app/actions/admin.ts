@@ -13,10 +13,13 @@ import { normalizeTopic } from "@/lib/normalize";
 import { pluralize } from "@/lib/pluralize";
 import {
   DEFAULT_ROUND1_VOTES,
+  DEFAULT_ROUND2_NEGATIVE_VOTES,
   DEFAULT_ROUND2_VOTES,
   MAX_ROUND1_VOTES,
+  MAX_ROUND2_NEGATIVE_VOTES,
   MAX_ROUND2_VOTES,
   MIN_ROUND1_VOTES,
+  MIN_ROUND2_NEGATIVE_VOTES,
   MIN_ROUND2_VOTES,
 } from "@/lib/votingConfig";
 
@@ -59,6 +62,14 @@ const createSessionSchema = z.object({
     (v) => (v === "" || v == null ? DEFAULT_ROUND2_VOTES : v),
     z.coerce.number().int().min(MIN_ROUND2_VOTES).max(MAX_ROUND2_VOTES),
   ),
+  round2_negative_votes_per_user: z.preprocess(
+    (v) => (v === "" || v == null ? DEFAULT_ROUND2_NEGATIVE_VOTES : v),
+    z.coerce
+      .number()
+      .int()
+      .min(MIN_ROUND2_NEGATIVE_VOTES)
+      .max(MAX_ROUND2_NEGATIVE_VOTES),
+  ),
 });
 
 export async function createSession(formData: FormData): Promise<void> {
@@ -69,6 +80,7 @@ export async function createSession(formData: FormData): Promise<void> {
     results_podium_count: formData.get("results_podium_count"),
     round1_votes_per_user: formData.get("round1_votes_per_user"),
     round2_votes_per_user: formData.get("round2_votes_per_user"),
+    round2_negative_votes_per_user: formData.get("round2_negative_votes_per_user"),
   });
 
   const db = createAdminClient();
@@ -90,6 +102,7 @@ export async function createSession(formData: FormData): Promise<void> {
     results_podium_count: parsed.results_podium_count,
     round1_votes_per_user: parsed.round1_votes_per_user,
     round2_votes_per_user: parsed.round2_votes_per_user,
+    round2_negative_votes_per_user: parsed.round2_negative_votes_per_user,
   });
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
@@ -119,6 +132,20 @@ const updateVoteCountsSchema = z.object({
       MAX_ROUND2_VOTES,
       `Round 2 votes must be between ${MIN_ROUND2_VOTES} and ${MAX_ROUND2_VOTES}.`,
     ),
+  round2_negative_votes_per_user: z.preprocess(
+    (v) => (v === "" || v == null ? DEFAULT_ROUND2_NEGATIVE_VOTES : v),
+    z.coerce
+      .number()
+      .int()
+      .min(
+        MIN_ROUND2_NEGATIVE_VOTES,
+        `Round 2 downvotes must be between ${MIN_ROUND2_NEGATIVE_VOTES} and ${MAX_ROUND2_NEGATIVE_VOTES}.`,
+      )
+      .max(
+        MAX_ROUND2_NEGATIVE_VOTES,
+        `Round 2 downvotes must be between ${MIN_ROUND2_NEGATIVE_VOTES} and ${MAX_ROUND2_NEGATIVE_VOTES}.`,
+      ),
+  ),
 });
 
 export async function updateVoteCounts(formData: FormData): Promise<void> {
@@ -126,27 +153,32 @@ export async function updateVoteCounts(formData: FormData): Promise<void> {
   const parsed = updateVoteCountsSchema.parse({
     round1_votes_per_user: formData.get("round1_votes_per_user"),
     round2_votes_per_user: formData.get("round2_votes_per_user"),
+    round2_negative_votes_per_user: formData.get("round2_negative_votes_per_user"),
   });
 
   const db = createAdminClient();
   const { data: session } = await db
     .from("sessions")
-    .select("id, phase, round1_votes_per_user, round2_votes_per_user")
+    .select(
+      "id, phase, round1_votes_per_user, round2_votes_per_user, round2_negative_votes_per_user",
+    )
     .is("archived_at", null)
     .maybeSingle();
   if (!session) throw new Error("No active session.");
 
   const changingR1 = parsed.round1_votes_per_user !== session.round1_votes_per_user;
-  const changingR2 = parsed.round2_votes_per_user !== session.round2_votes_per_user;
+  const changingR2Pos = parsed.round2_votes_per_user !== session.round2_votes_per_user;
+  const changingR2Neg =
+    parsed.round2_negative_votes_per_user !== session.round2_negative_votes_per_user;
 
   if (changingR1 && !["setup", "submitting", "round1"].includes(session.phase)) {
     throw new Error("Round 1 picks per voter cannot be changed after Round 1 closes.");
   }
   if (
-    changingR2 &&
+    (changingR2Pos || changingR2Neg) &&
     !["setup", "submitting", "round1", "round2"].includes(session.phase)
   ) {
-    throw new Error("Round 2 votes per voter cannot be changed after Round 2 closes.");
+    throw new Error("Round 2 vote counts cannot be changed after Round 2 closes.");
   }
 
   if (changingR1) {
@@ -166,20 +198,35 @@ export async function updateVoteCounts(formData: FormData): Promise<void> {
     }
   }
 
-  if (changingR2) {
+  if (changingR2Pos || changingR2Neg) {
     const { data: r2Rows } = await db
       .from("round2_votes")
       .select("user_id, weight")
       .eq("session_id", session.id);
-    const totals = new Map<string, number>();
+    const posTotals = new Map<string, number>();
+    const negTotals = new Map<string, number>();
     for (const row of r2Rows ?? []) {
-      totals.set(row.user_id, (totals.get(row.user_id) ?? 0) + row.weight);
+      if (row.weight > 0) {
+        posTotals.set(row.user_id, (posTotals.get(row.user_id) ?? 0) + row.weight);
+      } else if (row.weight < 0) {
+        negTotals.set(row.user_id, (negTotals.get(row.user_id) ?? 0) + -row.weight);
+      }
     }
-    const maxR2 = Math.max(0, ...totals.values());
-    if (parsed.round2_votes_per_user < maxR2) {
-      throw new Error(
-        `Cannot lower Round 2 votes below ${maxR2} because at least one voter already spent ${maxR2} ${pluralize(maxR2, "vote", "votes")}.`,
-      );
+    if (changingR2Pos) {
+      const maxPos = Math.max(0, ...posTotals.values());
+      if (parsed.round2_votes_per_user < maxPos) {
+        throw new Error(
+          `Cannot lower Round 2 upvotes below ${maxPos} because at least one voter already spent ${maxPos} ${pluralize(maxPos, "vote", "votes")}.`,
+        );
+      }
+    }
+    if (changingR2Neg) {
+      const maxNeg = Math.max(0, ...negTotals.values());
+      if (parsed.round2_negative_votes_per_user < maxNeg) {
+        throw new Error(
+          `Cannot lower Round 2 downvotes below ${maxNeg} because at least one voter already spent ${maxNeg} ${pluralize(maxNeg, "downvote", "downvotes")}.`,
+        );
+      }
     }
   }
 
@@ -188,6 +235,7 @@ export async function updateVoteCounts(formData: FormData): Promise<void> {
     .update({
       round1_votes_per_user: parsed.round1_votes_per_user,
       round2_votes_per_user: parsed.round2_votes_per_user,
+      round2_negative_votes_per_user: parsed.round2_negative_votes_per_user,
     })
     .eq("id", session.id);
   if (error) throw new Error(error.message);
@@ -690,12 +738,35 @@ export async function mergeTopics(payload: {
     .eq("topic_id", parsed.source_topic_id);
   if (r2DeleteErr) throw new Error(r2DeleteErr.message);
 
-  const r2Upserts = (r2Source ?? []).map((row) => ({
-    user_id: row.user_id,
-    topic_id: parsed.target_topic_id,
-    session_id: session.id,
-    weight: r2ByUser.get(row.user_id) ?? row.weight,
-  }));
+  const r2Upserts: {
+    user_id: string;
+    topic_id: string;
+    session_id: string;
+    weight: number;
+  }[] = [];
+  const r2ZeroUsers: string[] = [];
+  for (const row of r2Source ?? []) {
+    const combined = r2ByUser.get(row.user_id) ?? row.weight;
+    if (combined === 0) {
+      r2ZeroUsers.push(row.user_id);
+    } else {
+      r2Upserts.push({
+        user_id: row.user_id,
+        topic_id: parsed.target_topic_id,
+        session_id: session.id,
+        weight: combined,
+      });
+    }
+  }
+  if (r2ZeroUsers.length > 0) {
+    const { error: r2ZeroErr } = await db
+      .from("round2_votes")
+      .delete()
+      .eq("session_id", session.id)
+      .eq("topic_id", parsed.target_topic_id)
+      .in("user_id", r2ZeroUsers);
+    if (r2ZeroErr) throw new Error(r2ZeroErr.message);
+  }
   if (r2Upserts.length > 0) {
     const { error: r2UpsertErr } = await db
       .from("round2_votes")

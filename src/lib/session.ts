@@ -31,6 +31,7 @@ export type ActiveSession = {
   submission_cap: number | null;
   round1_votes_per_user: number;
   round2_votes_per_user: number;
+  round2_negative_votes_per_user: number;
 };
 
 export type PublicSession = Omit<
@@ -54,7 +55,7 @@ export async function getActiveSession(): Promise<ActiveSession | null> {
   const { data } = await supabase
     .from("sessions")
     .select(
-      "id, name, sheet_url, phase, created_at, round1_deadline_at, round2_deadline_at, deadline_timezone, results_podium_count, submission_cap, round1_votes_per_user, round2_votes_per_user",
+      "id, name, sheet_url, phase, created_at, round1_deadline_at, round2_deadline_at, deadline_timezone, results_podium_count, submission_cap, round1_votes_per_user, round2_votes_per_user, round2_negative_votes_per_user",
     )
     .is("archived_at", null)
     .maybeSingle();

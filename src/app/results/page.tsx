@@ -24,6 +24,8 @@ type Row = {
     submitter: string;
     total_points: number;
     voter_count: number;
+    positive_points?: number;
+    negative_points?: number;
 };
 
 const PHASE_COPY: Record<
@@ -123,6 +125,9 @@ export default async function ResultsPage() {
         p_session_id: session.id,
     });
     const rows = (data ?? []) as Row[];
+    const showBreakdown =
+        session.round2_negative_votes_per_user > 0 ||
+        rows.some((r) => (r.negative_points ?? 0) > 0);
     const podiumSize = session.results_podium_count;
     const winners = rows.filter((r) => r.rank <= podiumSize);
     const runnersUp = rows.filter((r) => r.rank > podiumSize);
@@ -203,6 +208,17 @@ export default async function ResultsPage() {
                                                 "voters",
                                             )}
                                         </p>
+                                        {showBreakdown ? (
+                                            <p className="mt-0.5 text-[11px] tabular-nums text-[color:var(--color-muted)]">
+                                                <span className="text-[color:var(--color-success)]">
+                                                    +{r.positive_points ?? r.total_points}
+                                                </span>
+                                                {" / "}
+                                                <span className="text-[color:var(--color-downvote)]">
+                                                    −{r.negative_points ?? 0}
+                                                </span>
+                                            </p>
+                                        ) : null}
                                     </div>
                                 </div>
                                 <div
@@ -248,14 +264,27 @@ export default async function ResultsPage() {
                                         </p>
                                     ) : null}
                                 </div>
-                                <span className="shrink-0 text-xs tabular-nums text-[color:var(--color-muted)]">
-                                    {r.total_points}{" "}
-                                    {pluralize(
-                                        r.total_points,
-                                        "vote",
-                                        "votes",
-                                    )}
-                                </span>
+                                <div className="shrink-0 text-right text-xs tabular-nums text-[color:var(--color-muted)]">
+                                    <span>
+                                        {r.total_points}{" "}
+                                        {pluralize(
+                                            r.total_points,
+                                            "vote",
+                                            "votes",
+                                        )}
+                                    </span>
+                                    {showBreakdown ? (
+                                        <span className="ml-2 text-[11px]">
+                                            <span className="text-[color:var(--color-success)]">
+                                                +{r.positive_points ?? r.total_points}
+                                            </span>
+                                            /
+                                            <span className="text-[color:var(--color-downvote)]">
+                                                −{r.negative_points ?? 0}
+                                            </span>
+                                        </span>
+                                    ) : null}
+                                </div>
                             </li>
                         ))}
                     </ol>
