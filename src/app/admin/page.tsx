@@ -7,6 +7,14 @@ import { getActiveSession, type Phase } from "@/lib/session";
 import { pluralize } from "@/lib/pluralize";
 import { RESULTS_RUNNERS_UP_COUNT } from "@/lib/resultsDisplayConfig";
 import {
+  DEFAULT_ROUND1_VOTES,
+  DEFAULT_ROUND2_VOTES,
+  MAX_ROUND1_VOTES,
+  MAX_ROUND2_VOTES,
+  MIN_ROUND1_VOTES,
+  MIN_ROUND2_VOTES,
+} from "@/lib/votingConfig";
+import {
   createSession,
   updateResultsPodiumCount,
   updateSheetUrl,
@@ -19,6 +27,7 @@ import { AdminImport } from "./AdminImport";
 import { DeadlineEditor } from "./DeadlineEditor";
 import { LiveResults, type LiveResultsRow } from "./LiveResults";
 import { TopicEditor } from "./TopicEditor";
+import { VoteCountsEditor } from "./VoteCountsEditor";
 import { VoterRollup, type VoterRow } from "./VoterRollup";
 import { PhaseTransitionButtons } from "./PhaseTransitionButtons";
 
@@ -158,17 +167,21 @@ export default async function AdminPage() {
     ? await fetchVoterRollup(db, session.id, byId)
     : [];
   const r2VoteTotal = round2Rows.reduce((s, r) => s + r.value, 0);
+  const maxExistingR1Picks = voters.reduce((m, v) => Math.max(m, v.r1_picks), 0);
+  const maxExistingR2Votes = voters.reduce((m, v) => Math.max(m, v.r2_votes), 0);
+  const r1VoterCount = voters.filter((v) => v.r1_picks > 0).length;
+  const r2VoterCount = voters.filter((v) => v.r2_votes > 0).length;
 
-  const r1ResultsEl = showVotingData ? (
+  const r1ResultsEl = showVotingData && session ? (
     <LiveResults
       title={
-        session && session.phase === "round1"
+        session.phase === "round1"
           ? "Round 1 — live results"
           : "Round 1 — final results"
       }
       caption={
-        session && session.phase === "round1"
-          ? "Updated every reload. Each voter makes 3 picks; only topics with ≥ 1 pick move on to Round 2."
+        session.phase === "round1"
+          ? `Updated every reload. Each voter makes ${session.round1_votes_per_user} ${pluralize(session.round1_votes_per_user, "pick", "picks")}; only topics with ≥ 1 pick move on to Round 2.`
           : "Final Round 1 results (sorted by picks made per topic)."
       }
       rows={round1Rows}
@@ -186,7 +199,7 @@ export default async function AdminPage() {
       }
       caption={
         session.phase === "round2"
-          ? "Total votes per topic across all Round 2 ballots. Each voter has 10 votes to spend."
+          ? `Total votes per topic across all Round 2 ballots. Each voter has ${session.round2_votes_per_user} ${pluralize(session.round2_votes_per_user, "vote", "votes")} to spend.`
           : `Final vote totals per topic (voters see the ${pluralize(
             session.results_podium_count,
             "leading topic",
@@ -252,6 +265,38 @@ export default async function AdminPage() {
                 runners up. You can change this later in admin.
               </span>
             </label>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium">
+                Round 1 picks per voter
+                <input
+                  name="round1_votes_per_user"
+                  type="number"
+                  min={MIN_ROUND1_VOTES}
+                  max={MAX_ROUND1_VOTES}
+                  defaultValue={DEFAULT_ROUND1_VOTES}
+                  className="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-3 py-2 text-sm tabular-nums focus:border-[color:var(--color-accent)] focus:outline-none"
+                />
+                <span className="mt-1 block text-xs font-normal text-[color:var(--color-muted)]">
+                  Between {MIN_ROUND1_VOTES} and {MAX_ROUND1_VOTES}. Default {DEFAULT_ROUND1_VOTES}.
+                </span>
+              </label>
+
+              <label className="text-sm font-medium">
+                Round 2 votes per voter
+                <input
+                  name="round2_votes_per_user"
+                  type="number"
+                  min={MIN_ROUND2_VOTES}
+                  max={MAX_ROUND2_VOTES}
+                  defaultValue={DEFAULT_ROUND2_VOTES}
+                  className="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-3 py-2 text-sm tabular-nums focus:border-[color:var(--color-accent)] focus:outline-none"
+                />
+                <span className="mt-1 block text-xs font-normal text-[color:var(--color-muted)]">
+                  Between {MIN_ROUND2_VOTES} and {MAX_ROUND2_VOTES}. Default {DEFAULT_ROUND2_VOTES}.
+                </span>
+              </label>
+            </div>
             <button
               type="submit"
               className="self-start rounded-full bg-[color:var(--color-accent)] px-5 py-2 text-sm font-medium text-white hover:bg-[color:var(--color-accent-strong)]"
@@ -344,6 +389,25 @@ export default async function AdminPage() {
                     deadlineTimezone={session.deadline_timezone}
                   />
                 </div>
+              </section>
+
+              {/* Ballot vote counts */}
+              <section className="rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)]/30 p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="text-sm font-semibold text-white">Ballot vote counts</h4>
+                  <p className="text-xs text-[color:var(--color-muted)]">
+                    Configure how many votes each participant must spend in Round 1 and Round 2.
+                  </p>
+                </div>
+                <VoteCountsEditor
+                  phase={session.phase}
+                  round1VotesPerUser={session.round1_votes_per_user}
+                  round2VotesPerUser={session.round2_votes_per_user}
+                  maxExistingR1Picks={maxExistingR1Picks}
+                  maxExistingR2Votes={maxExistingR2Votes}
+                  r1VoterCount={r1VoterCount}
+                  r2VoterCount={r2VoterCount}
+                />
               </section>
 
               {/* Results page layout */}
@@ -545,7 +609,11 @@ export default async function AdminPage() {
                 </>
               )}
 
-              <VoterRollup voters={voters} />
+              <VoterRollup
+                voters={voters}
+                round1Target={session.round1_votes_per_user}
+                round2Target={session.round2_votes_per_user}
+              />
             </>
           )}
 

@@ -45,7 +45,9 @@ const STEPS: ProcessStep[] = [
     title: "Narrow the ideas",
     bullets: [
       <>
-        <B>Browse the topic pool and pick exactly 3 topics</B> you want to see from the shuffled and anonymized list
+        <B>Browse the topic pool and pick the required number of topics</B>{" "}
+        (3 by default, configurable per session) from the shuffled and
+        anonymized list
       </>,
       <>
         Optionally, write in 1 topic of your own for any last
@@ -61,11 +63,11 @@ const STEPS: ProcessStep[] = [
     title: "Vote on favorites",
     bullets: [
       <>
-        <B>Spend 10 total votes</B> across the Round 1 finalists, just like a
-        normal week of Music League
+        <B>Spend your session vote budget</B> (10 votes by default) across the
+        Round 1 finalists, just like a normal week of Music League
       </>,
       <>
-        You must spend all 10 votes, whether stacked or spread out
+        You must spend all of your votes, whether stacked or spread out
       </>,
       <>
         <B>The top-voted topics receive a spot</B> in the season

@@ -1,4 +1,5 @@
 import { pluralize } from "@/lib/pluralize";
+import { DEFAULT_ROUND1_VOTES, DEFAULT_ROUND2_VOTES } from "@/lib/votingConfig";
 
 // Admin-only voter rollup. One row per distinct participant across both rounds.
 // Presentational; caller is responsible for privilege gating + data fetching.
@@ -7,11 +8,19 @@ export type VoterRow = {
   user_id: string;
   name: string;
   email: string;
-  r1_picks: number; // topic selections cast in round 1 (max 3)
-  r2_votes: number; // Round 2 vote weight per user (max 10)
+  r1_picks: number; // topic selections cast in round 1
+  r2_votes: number; // Round 2 vote weight per user
 };
 
-export function VoterRollup({ voters }: { voters: VoterRow[] }) {
+export function VoterRollup({
+  voters,
+  round1Target = DEFAULT_ROUND1_VOTES,
+  round2Target = DEFAULT_ROUND2_VOTES,
+}: {
+  voters: VoterRow[];
+  round1Target?: number;
+  round2Target?: number;
+}) {
   const sorted = [...voters].sort((a, b) => {
     // Active voters first; then alphabetical.
     const aActive = a.r1_picks + a.r2_votes;
@@ -71,10 +80,10 @@ export function VoterRollup({ voters }: { voters: VoterRow[] }) {
                     {v.email}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    <VoteCount value={v.r1_picks} target={3} />
+                    <VoteCount value={v.r1_picks} target={round1Target} />
                   </td>
                   <td className="py-2 pl-3 pr-6 text-right tabular-nums sm:pr-0">
-                    <VoteCount value={v.r2_votes} target={10} />
+                    <VoteCount value={v.r2_votes} target={round2Target} />
                   </td>
                 </tr>
               ))}

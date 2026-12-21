@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { PHASE_LABEL, type Phase } from "@/lib/session";
 import { pluralize } from "@/lib/pluralize";
 import { RESULTS_RUNNERS_UP_COUNT } from "@/lib/resultsDisplayConfig";
+import { DEFAULT_ROUND1_VOTES, DEFAULT_ROUND2_VOTES } from "@/lib/votingConfig";
 import { formatTopicDisplay } from "@/lib/formatTopicDisplay";
 import { LiveResults, type LiveResultsRow } from "../../LiveResults";
 import { VoterRollup, type VoterRow } from "../../VoterRollup";
@@ -139,10 +140,19 @@ export default async function HistoryDetailPage({
 
   const isActive = session.archived_at === null;
 
+  const round1VotesPerUser =
+    typeof session.round1_votes_per_user === "number"
+      ? session.round1_votes_per_user
+      : DEFAULT_ROUND1_VOTES;
+  const round2VotesPerUser =
+    typeof session.round2_votes_per_user === "number"
+      ? session.round2_votes_per_user
+      : DEFAULT_ROUND2_VOTES;
+
   const r1ResultsEl = showVotingData ? (
     <LiveResults
       title="Round 1 — voting results"
-      caption="Total picks made per topic during Round 1. Each voter had 3 picks."
+      caption={`Total picks made per topic during Round 1. Each voter had ${round1VotesPerUser} ${pluralize(round1VotesPerUser, "pick", "picks")}.`}
       rows={round1Rows}
       unitSingular="pick made"
       unitPlural="picks made"
@@ -283,7 +293,23 @@ export default async function HistoryDetailPage({
         {/* Configuration Details */}
         <section className="rounded-2xl border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-6">
           <h2 className="text-lg font-semibold mb-4">Configuration</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+            <div>
+              <span className="block text-xs uppercase tracking-wider text-[color:var(--color-muted)]">
+                Round 1 Picks
+              </span>
+              <span className="mt-1 block font-medium">
+                {round1VotesPerUser} per voter
+              </span>
+            </div>
+            <div>
+              <span className="block text-xs uppercase tracking-wider text-[color:var(--color-muted)]">
+                Round 2 Votes
+              </span>
+              <span className="mt-1 block font-medium">
+                {round2VotesPerUser} per voter
+              </span>
+            </div>
             <div>
               <span className="block text-xs uppercase tracking-wider text-[color:var(--color-muted)]">
                 Podium Size
@@ -332,7 +358,11 @@ export default async function HistoryDetailPage({
         {r1ResultsEl}
 
         {showVotingData && voters.length > 0 && (
-          <VoterRollup voters={voters} />
+          <VoterRollup
+            voters={voters}
+            round1Target={round1VotesPerUser}
+            round2Target={round2VotesPerUser}
+          />
         )}
 
         {/* Topic List */}

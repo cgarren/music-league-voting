@@ -78,6 +78,7 @@ export default async function Round1Page() {
       topics={filteredTopics}
       selected={filteredSelected}
       userTopic={userTopic}
+      requiredPicks={session.round1_votes_per_user}
       deadlineAt={session.round1_deadline_at}
       deadlineTimezone={session.deadline_timezone}
     />

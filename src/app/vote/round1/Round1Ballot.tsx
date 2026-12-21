@@ -4,6 +4,7 @@ import { useState, useTransition, useMemo, useSyncExternalStore } from "react";
 import { submitRound1Ballot } from "@/app/actions/vote";
 import { DeadlineNotice } from "@/components/DeadlineNotice";
 import { formatTopicDisplay } from "@/lib/formatTopicDisplay";
+import { pluralize } from "@/lib/pluralize";
 import { findSimilarItems } from "@/lib/similarity";
 import { normalizeTopic } from "@/lib/normalize";
 import { shuffle, orderByKeys } from "@/lib/shuffle";
@@ -18,7 +19,6 @@ type UserTopic = {
     topic_text: string;
 } | null;
 
-const REQUIRED_PICKS = 3;
 const USER_TOPIC_MAX_LEN = 100;
 
 const emptySubscribe = () => () => {};
@@ -38,6 +38,7 @@ export function Round1Ballot({
     topics,
     selected: initialSelected,
     userTopic,
+    requiredPicks,
     deadlineAt,
     deadlineTimezone,
 }: {
@@ -45,6 +46,7 @@ export function Round1Ballot({
     topics: Topic[];
     selected: string[];
     userTopic: UserTopic;
+    requiredPicks: number;
     deadlineAt: string | null;
     deadlineTimezone: string | null;
 }) {
@@ -112,10 +114,10 @@ export function Round1Ballot({
     const isDirty =
         !setsEqual(selected, savedSelection) ||
         userText.trim() !== savedUserText.trim();
-    const isComplete = totalPicks === REQUIRED_PICKS;
-    const remainingUnder = REQUIRED_PICKS - totalPicks;
+    const isComplete = totalPicks === requiredPicks;
+    const remainingUnder = requiredPicks - totalPicks;
     const extraOver =
-        totalPicks > REQUIRED_PICKS ? totalPicks - REQUIRED_PICKS : 0;
+        totalPicks > requiredPicks ? totalPicks - requiredPicks : 0;
 
     const handleSubmit = () => {
         setError(null);
@@ -150,7 +152,7 @@ export function Round1Ballot({
     // type their way past the limit. To suggest a topic they need to free up
     // a list slot first. (Conversely if the textarea is already non-empty,
     // we leave it editable so they can fix typos / clear it.)
-    const userTopicLocked = !userTopicActive && selected.size >= REQUIRED_PICKS;
+    const userTopicLocked = !userTopicActive && selected.size >= requiredPicks;
 
     return (
         <div className="mx-auto w-full max-w-2xl px-6 py-10">
@@ -159,14 +161,17 @@ export function Round1Ballot({
                     Round 1
                 </span>
                 <h1 className="mt-4 text-balance text-3xl font-semibold tracking-tight">
-                    Pick your {REQUIRED_PICKS} favorite topics
+                    Pick your {requiredPicks} favorite{" "}
+                    {pluralize(requiredPicks, "topic", "topics")}
                 </h1>
                 <p className="mt-2 text-pretty text-sm text-[color:var(--color-muted)]">
                     Tap topics as you browse; you can choose more than{" "}
-                    {REQUIRED_PICKS} and narrow down anytime. Saving is enabled
-                    only when exactly {REQUIRED_PICKS} &nbsp;picks remain
-                    (including your suggestion if you use it). Topics with at
-                    least one vote move on to Round 2.
+                    {requiredPicks} and narrow down anytime. Saving is enabled
+                    only when exactly {requiredPicks}&nbsp;
+                    {pluralize(requiredPicks, "pick", "picks")}{" "}
+                    {requiredPicks === 1 ? "remains" : "remain"} (including your
+                    suggestion if you use it). Topics with at least one vote
+                    move on to Round 2.
                 </p>
                 <DeadlineNotice
                     deadline={deadlineAt}
@@ -182,8 +187,9 @@ export function Round1Ballot({
                             <span className="font-semibold">{totalPicks}</span>
                             <span className="text-[color:var(--color-muted)]">
                                 {" "}
-                                picks (need exactly {REQUIRED_PICKS} to save ·
-                                remove {extraOver} extra
+                                {pluralize(totalPicks, "pick", "picks")} (need
+                                exactly {requiredPicks} to save · remove{" "}
+                                {extraOver} extra
                                 {extraOver === 1 ? "" : "s"})
                             </span>
                         </>
@@ -192,7 +198,8 @@ export function Round1Ballot({
                             <span className="font-semibold">{totalPicks}</span>
                             <span className="text-[color:var(--color-muted)]">
                                 {" "}
-                                / {REQUIRED_PICKS} picks
+                                / {requiredPicks}{" "}
+                                {pluralize(requiredPicks, "pick", "picks")}
                             </span>
                             {!isComplete ? (
                                 <span className="ml-2 text-xs text-[color:var(--color-muted)]">
@@ -219,7 +226,7 @@ export function Round1Ballot({
                         title={
                             !isComplete
                                 ? extraOver > 0
-                                    ? `You have ${extraOver} too many ${extraOver === 1 ? "pick" : "picks"}—remove extras until exactly ${REQUIRED_PICKS} remain.`
+                                    ? `You have ${extraOver} too many ${extraOver === 1 ? "pick" : "picks"}—remove extras until exactly ${requiredPicks} remain.`
                                     : `Pick ${remainingUnder} more topic${remainingUnder === 1 ? "" : "s"} to save your ballot.`
                                 : undefined
                         }
@@ -296,8 +303,8 @@ export function Round1Ballot({
                                 />
                                 <p className="mt-0 text-[11px] text-[color:var(--color-muted)]">
                                     {userTopicActive
-                                        ? "Counts as 1 of your 3 picks. Editable until Round 1 closes."
-                                        : "If filled in, this counts as 1 of your 3 picks."}
+                                        ? `Counts as 1 of your ${requiredPicks} ${pluralize(requiredPicks, "pick", "picks")}. Editable until Round 1 closes.`
+                                        : `If filled in, this counts as 1 of your ${requiredPicks} ${pluralize(requiredPicks, "pick", "picks")}.`}
                                 </p>
 
                                 {similarTopics.length > 0 && (

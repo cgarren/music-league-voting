@@ -10,6 +10,15 @@ import { rateLimit } from "@/lib/rate-limit";
 import { parseDeadlineForStorage } from "@/lib/parseDeadlineForStorage";
 import type { Phase } from "@/lib/session";
 import { normalizeTopic } from "@/lib/normalize";
+import { pluralize } from "@/lib/pluralize";
+import {
+  DEFAULT_ROUND1_VOTES,
+  DEFAULT_ROUND2_VOTES,
+  MAX_ROUND1_VOTES,
+  MAX_ROUND2_VOTES,
+  MIN_ROUND1_VOTES,
+  MIN_ROUND2_VOTES,
+} from "@/lib/votingConfig";
 
 const LEGAL_TRANSITIONS: Record<Phase, Phase[]> = {
   setup: ["submitting", "round1", "archived"],
@@ -42,6 +51,14 @@ const createSessionSchema = z.object({
     (v) => (v === "" || v == null ? 12 : v),
     z.coerce.number().int().min(1).max(50),
   ),
+  round1_votes_per_user: z.preprocess(
+    (v) => (v === "" || v == null ? DEFAULT_ROUND1_VOTES : v),
+    z.coerce.number().int().min(MIN_ROUND1_VOTES).max(MAX_ROUND1_VOTES),
+  ),
+  round2_votes_per_user: z.preprocess(
+    (v) => (v === "" || v == null ? DEFAULT_ROUND2_VOTES : v),
+    z.coerce.number().int().min(MIN_ROUND2_VOTES).max(MAX_ROUND2_VOTES),
+  ),
 });
 
 export async function createSession(formData: FormData): Promise<void> {
@@ -50,6 +67,8 @@ export async function createSession(formData: FormData): Promise<void> {
     name: formData.get("name"),
     sheet_url: formData.get("sheet_url") || undefined,
     results_podium_count: formData.get("results_podium_count"),
+    round1_votes_per_user: formData.get("round1_votes_per_user"),
+    round2_votes_per_user: formData.get("round2_votes_per_user"),
   });
 
   const db = createAdminClient();
@@ -69,10 +88,115 @@ export async function createSession(formData: FormData): Promise<void> {
     name: parsed.name,
     sheet_url: parsed.sheet_url ?? null,
     results_podium_count: parsed.results_podium_count,
+    round1_votes_per_user: parsed.round1_votes_per_user,
+    round2_votes_per_user: parsed.round2_votes_per_user,
   });
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
   revalidatePath("/");
+}
+
+const updateVoteCountsSchema = z.object({
+  round1_votes_per_user: z.coerce
+    .number()
+    .int()
+    .min(
+      MIN_ROUND1_VOTES,
+      `Round 1 picks must be between ${MIN_ROUND1_VOTES} and ${MAX_ROUND1_VOTES}.`,
+    )
+    .max(
+      MAX_ROUND1_VOTES,
+      `Round 1 picks must be between ${MIN_ROUND1_VOTES} and ${MAX_ROUND1_VOTES}.`,
+    ),
+  round2_votes_per_user: z.coerce
+    .number()
+    .int()
+    .min(
+      MIN_ROUND2_VOTES,
+      `Round 2 votes must be between ${MIN_ROUND2_VOTES} and ${MAX_ROUND2_VOTES}.`,
+    )
+    .max(
+      MAX_ROUND2_VOTES,
+      `Round 2 votes must be between ${MIN_ROUND2_VOTES} and ${MAX_ROUND2_VOTES}.`,
+    ),
+});
+
+export async function updateVoteCounts(formData: FormData): Promise<void> {
+  await guard("update_vote_counts");
+  const parsed = updateVoteCountsSchema.parse({
+    round1_votes_per_user: formData.get("round1_votes_per_user"),
+    round2_votes_per_user: formData.get("round2_votes_per_user"),
+  });
+
+  const db = createAdminClient();
+  const { data: session } = await db
+    .from("sessions")
+    .select("id, phase, round1_votes_per_user, round2_votes_per_user")
+    .is("archived_at", null)
+    .maybeSingle();
+  if (!session) throw new Error("No active session.");
+
+  const changingR1 = parsed.round1_votes_per_user !== session.round1_votes_per_user;
+  const changingR2 = parsed.round2_votes_per_user !== session.round2_votes_per_user;
+
+  if (changingR1 && !["setup", "submitting", "round1"].includes(session.phase)) {
+    throw new Error("Round 1 picks per voter cannot be changed after Round 1 closes.");
+  }
+  if (
+    changingR2 &&
+    !["setup", "submitting", "round1", "round2"].includes(session.phase)
+  ) {
+    throw new Error("Round 2 votes per voter cannot be changed after Round 2 closes.");
+  }
+
+  if (changingR1) {
+    const { data: r1Rows } = await db
+      .from("round1_votes")
+      .select("user_id")
+      .eq("session_id", session.id);
+    const counts = new Map<string, number>();
+    for (const row of r1Rows ?? []) {
+      counts.set(row.user_id, (counts.get(row.user_id) ?? 0) + 1);
+    }
+    const maxR1 = Math.max(0, ...counts.values());
+    if (parsed.round1_votes_per_user < maxR1) {
+      throw new Error(
+        `Cannot lower Round 1 picks below ${maxR1} because at least one voter already cast ${maxR1} ${pluralize(maxR1, "pick", "picks")}.`,
+      );
+    }
+  }
+
+  if (changingR2) {
+    const { data: r2Rows } = await db
+      .from("round2_votes")
+      .select("user_id, weight")
+      .eq("session_id", session.id);
+    const totals = new Map<string, number>();
+    for (const row of r2Rows ?? []) {
+      totals.set(row.user_id, (totals.get(row.user_id) ?? 0) + row.weight);
+    }
+    const maxR2 = Math.max(0, ...totals.values());
+    if (parsed.round2_votes_per_user < maxR2) {
+      throw new Error(
+        `Cannot lower Round 2 votes below ${maxR2} because at least one voter already spent ${maxR2} ${pluralize(maxR2, "vote", "votes")}.`,
+      );
+    }
+  }
+
+  const { error } = await db
+    .from("sessions")
+    .update({
+      round1_votes_per_user: parsed.round1_votes_per_user,
+      round2_votes_per_user: parsed.round2_votes_per_user,
+    })
+    .eq("id", session.id);
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/admin");
+  revalidatePath("/");
+  revalidatePath("/vote/round1");
+  revalidatePath("/vote/round2");
+  revalidatePath("/how-voting-works");
 }
 
 const updateResultsPodiumSchema = z.object({

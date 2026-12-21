@@ -11,18 +11,18 @@ type Topic = {
   topic_text: string;
 };
 
-const TOTAL_VOTES = 10;
-
 export function Round2Ballot({
   sessionId,
   topics,
   existing,
+  totalVotes,
   deadlineAt,
   deadlineTimezone,
 }: {
   sessionId: string;
   topics: Topic[];
   existing: Record<string, number>;
+  totalVotes: number;
   deadlineAt: string | null;
   deadlineTimezone: string | null;
 }) {
@@ -40,7 +40,7 @@ export function Round2Ballot({
     () => Object.values(weights).reduce((s, w) => s + w, 0),
     [weights],
   );
-  const remaining = TOTAL_VOTES - spent;
+  const remaining = totalVotes - spent;
   const isComplete = remaining === 0;
 
   const isDirty = useMemo(() => {
@@ -63,8 +63,10 @@ export function Round2Ballot({
           (s, [k, v]) => s + (k === id ? next : v),
           0,
         );
-      if (totalIfApplied > TOTAL_VOTES) {
-        setError(`You only have ${TOTAL_VOTES} votes to spend.`);
+      if (totalIfApplied > totalVotes) {
+        setError(
+          `You only have ${totalVotes} ${pluralize(totalVotes, "vote", "votes")} to spend.`,
+        );
         return prev;
       }
       return { ...prev, [id]: next };
@@ -103,14 +105,10 @@ export function Round2Ballot({
           Round 2
         </span>
         <h1 className="mt-4 text-balance text-3xl font-semibold tracking-tight">
-          Spend your {TOTAL_VOTES}
-          {" "}
-          votes
+          Spend your {totalVotes} {pluralize(totalVotes, "vote", "votes")}
         </h1>
         <p className="mt-2 text-pretty text-sm text-[color:var(--color-muted)]">
-          Pile all {TOTAL_VOTES}
-          {" "}
-          on one, or spread them around — you must spend
+          Pile all {totalVotes} on one, or spread them around — you must spend
           every vote. Vote on the idea, not the wording; that gets figured out
           later. You can revise until Round 2 closes.
         </p>
@@ -160,7 +158,7 @@ export function Round2Ballot({
               !isComplete
                 ? remaining > 0
                   ? `Spend ${remaining} more ${pluralize(remaining, "vote", "votes")} to save your ballot.`
-                  : "Remove votes until you’re back to 10."
+                  : `Remove votes until you’re back to ${totalVotes}.`
                 : undefined
             }
             className="rounded-full bg-[color:var(--color-accent)] px-5 py-2 text-sm font-medium text-white hover:bg-[color:var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
@@ -229,7 +227,7 @@ export function Round2Ballot({
                 <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[color:var(--color-border)]">
                   <div
                     className="h-full bg-[color:var(--color-accent)]"
-                    style={{ width: `${(w / TOTAL_VOTES) * 100}%` }}
+                    style={{ width: `${(w / totalVotes) * 100}%` }}
                   />
                 </div>
               ) : null}

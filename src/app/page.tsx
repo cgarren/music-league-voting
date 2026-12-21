@@ -5,6 +5,8 @@ import {
     hasUserVotedInRound,
     type Phase,
 } from "@/lib/session";
+import { pluralize } from "@/lib/pluralize";
+import { DEFAULT_ROUND1_VOTES, DEFAULT_ROUND2_VOTES } from "@/lib/votingConfig";
 import { BrandMark } from "@/components/BrandMark";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
@@ -88,6 +90,42 @@ const COPY: Record<Phase, PhaseCopy> = {
     },
 };
 
+function getPhaseCopy(
+    phase: Phase,
+    r1Votes: number,
+    r2Votes: number,
+): PhaseCopy {
+    if (phase === "round1") {
+        return {
+            badge: "Round 1 open",
+            loggedIn: {
+                headline: "Vote now",
+                sub: `Browse the submissions and pick ${r1Votes} ${pluralize(r1Votes, "topic", "topics")} you would like to see this season.`,
+            },
+            loggedOut: {
+                headline: "Round 1 is in progress",
+                sub: `Sign in with Google to cast your ballot — you’ll pick your ${r1Votes} favorite ${pluralize(r1Votes, "topic", "topics")}.`,
+            },
+            cta: { href: "/vote/round1", label: "Cast Round 1 ballot" },
+        };
+    }
+    if (phase === "round2") {
+        return {
+            badge: "Round 2 open",
+            loggedIn: {
+                headline: "Vote now",
+                sub: `Only a few topics from Round 1 survived. Spend ${r2Votes} ${pluralize(r2Votes, "vote", "votes")} however you like.`,
+            },
+            loggedOut: {
+                headline: "Round 2 is in progress",
+                sub: `Sign in with Google to cast your ballot — you’ll distribute ${r2Votes} ${pluralize(r2Votes, "vote", "votes")} across the finalists.`,
+            },
+            cta: { href: "/vote/round2", label: "Cast Round 2 ballot" },
+        };
+    }
+    return COPY[phase];
+}
+
 export default async function Home({
     searchParams,
 }: {
@@ -98,6 +136,13 @@ export default async function Home({
         data: { user },
     } = await supabase.auth.getUser();
     const session = await getPublicSession();
+    const phaseCopy = session
+        ? getPhaseCopy(
+              session.phase,
+              session.round1_votes_per_user ?? DEFAULT_ROUND1_VOTES,
+              session.round2_votes_per_user ?? DEFAULT_ROUND2_VOTES,
+          )
+        : null;
     const params = await searchParams;
     const authError = params.auth_error === "1";
     const adminRequired = params.admin_required === "1";
@@ -146,40 +191,33 @@ export default async function Home({
                         </div>
                     ) : null}
                 </>
-            ) : (
+            ) : phaseCopy ? (
                 <>
                     <span className="rounded-full border border-[color:var(--color-accent)]/40 bg-[color:var(--color-accent)]/10 px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-[color:var(--color-accent)]">
-                        {COPY[session.phase].badge}
+                        {phaseCopy.badge}
                     </span>
                     <h1 className="mt-6 text-4xl font-semibold tracking-tight sm:text-5xl">
                         {
-                            (user
-                                ? COPY[session.phase].loggedIn
-                                : COPY[session.phase].loggedOut
-                            ).headline
+                            (user ? phaseCopy.loggedIn : phaseCopy.loggedOut)
+                                .headline
                         }
                     </h1>
                     <p className="mt-4 max-w-xl text-base text-[color:var(--color-muted)]">
-                        {
-                            (user
-                                ? COPY[session.phase].loggedIn
-                                : COPY[session.phase].loggedOut
-                            ).sub
-                        }
+                        {(user ? phaseCopy.loggedIn : phaseCopy.loggedOut).sub}
                     </p>
 
                     <div className="mt-10">
                         {user ? (
-                            COPY[session.phase].cta ? (
+                            phaseCopy.cta ? (
                                 <Link
-                                    href={COPY[session.phase].cta!.href}
+                                    href={phaseCopy.cta.href}
                                     className="inline-flex items-center justify-center rounded-full bg-[color:var(--color-accent)] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[color:var(--color-accent)]/30 transition-colors hover:bg-[color:var(--color-accent-strong)]"
                                 >
                                     {voteRound && hasVoted
                                         ? voteRound === "round1"
                                             ? "Edit your Round 1 ballot"
                                             : "Edit your Round 2 ballot"
-                                        : COPY[session.phase].cta!.label}
+                                        : phaseCopy.cta.label}
                                 </Link>
                             ) : null
                         ) : (
@@ -193,7 +231,7 @@ export default async function Home({
                         )}
                     </div>
                 </>
-            )}
+            ) : null}
         </div>
     );
 }

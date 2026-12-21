@@ -4,21 +4,21 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/rate-limit";
+import { pluralize } from "@/lib/pluralize";
+import { MAX_ROUND1_VOTES, MAX_ROUND2_VOTES } from "@/lib/votingConfig";
 
 // ----------------------- Round 1 ---------------------------------------------
 
-// Round 1 ballots total exactly 3 distinct picks. The picks may be any
-// combination of (a) topics from the imported list and (b) one user-submitted
-// topic typed into the ballot's textarea. The actual ballot composition,
-// dedupe, and topic creation all happen inside the SECURITY DEFINER RPC
-// `submit_round1_ballot` so that the topic insert and the vote inserts share
-// a single transaction. This zod schema is purely a shape/sanity gate;
-// the authoritative count check lives in the RPC.
-const ROUND1_REQUIRED_PICKS = 3;
+// Round 1 ballots total exactly `sessions.round1_votes_per_user` distinct
+// picks. The picks may be any combination of (a) topics from the imported list
+// and (b) one user-submitted topic typed into the ballot's input. The actual
+// ballot composition, dedupe, and topic creation all happen inside the
+// SECURITY DEFINER RPC `submit_round1_ballot` so that the topic insert and the
+// vote inserts share a single transaction.
 
 const round1PayloadSchema = z.object({
   session_id: z.string().uuid(),
-  topic_ids: z.array(z.string().uuid()).max(ROUND1_REQUIRED_PICKS),
+  topic_ids: z.array(z.string().uuid()).max(MAX_ROUND1_VOTES),
   user_topic_text: z
     .string()
     .max(100)
@@ -32,11 +32,12 @@ const round1PayloadSchema = z.object({
 });
 
 /**
- * Replaces the caller's Round 1 ballot with exactly 3 distinct topics.
- * Optionally accepts a `user_topic_text` — if provided, a topic owned by the
- * caller is upserted and counts as one of the 3 picks. The DB trigger
- * `enforce_round1_cap` is still defense in depth; the RPC enforces phase,
- * dedupe, ballot count, and topic-membership in a single transaction.
+ * Replaces the caller's Round 1 ballot with exactly the session's required
+ * number of distinct topics. Optionally accepts a `user_topic_text` — if
+ * provided, a topic owned by the caller is upserted and counts as one of their
+ * picks. The DB trigger `enforce_round1_cap` is still defense in depth; the
+ * RPC enforces phase, dedupe, ballot count, and topic-membership in a single
+ * transaction.
  */
 export async function submitRound1Ballot(payload: {
   session_id: string;
@@ -63,6 +64,18 @@ export async function submitRound1Ballot(payload: {
     );
   }
 
+  const { data: session } = await supabase
+    .from("sessions")
+    .select("round1_votes_per_user")
+    .eq("id", parsed.session_id)
+    .maybeSingle();
+  if (!session) throw new Error("Session not found.");
+  if (parsed.topic_ids.length > session.round1_votes_per_user) {
+    throw new Error(
+      `Round 1 ballot cannot exceed ${session.round1_votes_per_user} ${pluralize(session.round1_votes_per_user, "topic", "topics")}.`,
+    );
+  }
+
   const { error } = await supabase.rpc("submit_round1_ballot", {
     p_session_id: parsed.session_id,
     p_topic_ids: parsed.topic_ids,
@@ -77,11 +90,10 @@ export async function submitRound1Ballot(payload: {
 
 // ----------------------- Round 2 ---------------------------------------------
 
-// Round 2 ballots must assign exactly 10 votes total. Partial ballots are
-// rejected for the same reason we reject Round 1's <3 picks: voters giving up
-// unspent votes would only dilute their own influence. The DB trigger caps
-// the upper bound at 10; this schema enforces the lower bound too.
-const ROUND2_REQUIRED_VOTES = 10;
+// Round 2 ballots must assign exactly `sessions.round2_votes_per_user` votes
+// total. Partial ballots are rejected so voters don't dilute their own
+// influence. The DB trigger caps the upper bound; this action enforces the
+// exact total too.
 
 const round2PayloadSchema = z.object({
   session_id: z.string().uuid(),
@@ -89,22 +101,16 @@ const round2PayloadSchema = z.object({
     .array(
       z.object({
         topic_id: z.string().uuid(),
-        weight: z.number().int().min(0).max(ROUND2_REQUIRED_VOTES),
+        weight: z.number().int().min(0).max(MAX_ROUND2_VOTES),
       }),
     )
-    .max(500)
-    .refine(
-      (allocs) =>
-        allocs.reduce((s, a) => s + a.weight, 0) === ROUND2_REQUIRED_VOTES,
-      `Round 2 ballot must assign exactly ${ROUND2_REQUIRED_VOTES} votes.`,
-    ),
+    .max(500),
 });
 
 /**
  * Replaces the caller's Round 2 allocations. Expects a full ballot
  * (topic_id + weight for every changed topic). Zero-weight entries are
- * deleted. Total vote weight must equal exactly 10 (enforced in app +
- * trigger caps the upper bound).
+ * deleted. Total vote weight must equal the session's configured total.
  */
 export async function submitRound2Ballot(payload: {
   session_id: string;
@@ -117,6 +123,21 @@ export async function submitRound2Ballot(payload: {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Please sign in.");
+
+  const { data: session } = await supabase
+    .from("sessions")
+    .select("round2_votes_per_user")
+    .eq("id", parsed.session_id)
+    .maybeSingle();
+  if (!session) throw new Error("Session not found.");
+
+  const requiredVotes = session.round2_votes_per_user;
+  const totalWeight = parsed.allocations.reduce((s, a) => s + a.weight, 0);
+  if (totalWeight !== requiredVotes) {
+    throw new Error(
+      `Round 2 ballot must assign exactly ${requiredVotes} ${pluralize(requiredVotes, "vote", "votes")}.`,
+    );
+  }
 
   // Simplest reliable approach given trigger-enforced caps: wipe then insert.
   const { error: delError } = await supabase

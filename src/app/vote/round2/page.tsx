@@ -61,6 +61,7 @@ export default async function Round2Page() {
       existing={Object.fromEntries(
         (existing ?? []).map((v) => [v.topic_id, v.weight]),
       )}
+      totalVotes={session.round2_votes_per_user}
       deadlineAt={session.round2_deadline_at}
       deadlineTimezone={session.deadline_timezone}
     />
