@@ -10,7 +10,6 @@ import {
   createSession,
   updateResultsPodiumCount,
   updateSheetUrl,
-  updateSubmissionCap,
   deleteSubmission,
   promoteSubmissions,
 } from "@/app/actions/admin";
@@ -18,6 +17,7 @@ import { formatTopicDisplay } from "@/lib/formatTopicDisplay";
 import { AdminImport } from "./AdminImport";
 import { DeadlineEditor } from "./DeadlineEditor";
 import { LiveResults, type LiveResultsRow } from "./LiveResults";
+import { SubmissionCapEditor } from "./SubmissionCapEditor";
 import { TopicEditor } from "./TopicEditor";
 import { VoterRollup, type VoterRow } from "./VoterRollup";
 import { PhaseTransitionButtons } from "./PhaseTransitionButtons";
@@ -139,6 +139,14 @@ export default async function AdminPage() {
     ).length
     : 0;
 
+  const submissionCountsByUser = new Map<string, number>();
+  for (const sub of submissions) {
+    submissionCountsByUser.set(
+      sub.user_id,
+      (submissionCountsByUser.get(sub.user_id) ?? 0) + 1,
+    );
+  }
+
   const { data: listing } = session
     ? await db.auth.admin.listUsers({ page: 1, perPage: 200 })
     : { data: null };
@@ -250,6 +258,21 @@ export default async function AdminPage() {
               <span className="mt-1 block text-xs font-normal text-[color:var(--color-muted)]">
                 Between 1 and 50. Voters also see the next {RESULTS_RUNNERS_UP_COUNT}{" "}
                 runners up. You can change this later in admin.
+              </span>
+            </label>
+
+            <label className="text-sm font-medium">
+              Max topic submissions per user (optional)
+              <input
+                name="submission_cap"
+                type="number"
+                min={1}
+                max={1000}
+                placeholder="Unlimited"
+                className="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-3 py-2 text-sm tabular-nums focus:border-[color:var(--color-accent)] focus:outline-none"
+              />
+              <span className="mt-1 block text-xs font-normal text-[color:var(--color-muted)]">
+                Leave blank for unlimited submissions. You can toggle or adjust this anytime before Round 1 starts.
               </span>
             </label>
             <button
@@ -385,31 +408,13 @@ export default async function AdminPage() {
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h4 className="text-sm font-semibold text-white">User Submission Cap</h4>
                     <p className="text-xs text-[color:var(--color-muted)]">
-                      Limits the number of suggestions a user can submit. Leave blank for unlimited.
+                      Optional limit on how many topic suggestions each user can submit.
                     </p>
                   </div>
-                  <form
-                    action={updateSubmissionCap}
-                    className="mt-4 flex flex-wrap items-end gap-3"
-                  >
-                    <label className="text-sm font-medium">
-                      Max submissions per user
-                      <input
-                        name="submission_cap"
-                        type="number"
-                        min={1}
-                        defaultValue={session.submission_cap ?? ""}
-                        placeholder="Unlimited"
-                        className="mt-1 block w-32 rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-3 py-2 text-sm tabular-nums focus:border-[color:var(--color-accent)] focus:outline-none"
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      className="rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-4 py-2 text-sm hover:border-[color:var(--color-accent)]"
-                    >
-                      Save Cap
-                    </button>
-                  </form>
+                  <SubmissionCapEditor
+                    currentCap={session.submission_cap}
+                    userCounts={Array.from(submissionCountsByUser.values())}
+                  />
                 </section>
               )}
 
@@ -483,8 +488,24 @@ export default async function AdminPage() {
                 </form>
               </div>
 
-              <div className="text-sm text-[color:var(--color-muted)] mb-4">
-                {submissions.length} {pluralize(submissions.length, "submission", "submissions")} received.
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[color:var(--color-muted)]">
+                <span>
+                  {submissions.length}{" "}
+                  {pluralize(submissions.length, "submission", "submissions")} received from{" "}
+                  {submissionCountsByUser.size}{" "}
+                  {pluralize(submissionCountsByUser.size, "contributor", "contributors")}.
+                </span>
+                <span
+                  className={
+                    session.submission_cap !== null
+                      ? "rounded-full border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-2.5 py-0.5 text-xs font-medium text-[color:var(--color-accent)]"
+                      : "rounded-full border border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] px-2.5 py-0.5 text-xs font-medium text-[color:var(--color-muted)]"
+                  }
+                >
+                  {session.submission_cap !== null
+                    ? `Cap: ${session.submission_cap} per user`
+                    : "Unlimited per user"}
+                </span>
               </div>
 
               {submissions.length === 0 ? (
@@ -505,10 +526,30 @@ export default async function AdminPage() {
                       {submissions.map((sub) => {
                         const user = byId.get(sub.user_id);
                         const name = resolveName(user);
+                        const userTotal = submissionCountsByUser.get(sub.user_id) ?? 0;
+                        const isOverCap =
+                          session.submission_cap !== null && userTotal > session.submission_cap;
+                        const isAtCap =
+                          session.submission_cap !== null && userTotal === session.submission_cap;
                         return (
                           <tr key={sub.id} className="hover:bg-[color:var(--color-surface-elevated)]/40">
-                            <td className="py-3 pr-4 font-medium">{formatTopicDisplay(sub.topic_text)}</td>
-                            <td className="py-3 text-[color:var(--color-muted)]">{name} ({user?.email ?? "—"})</td>
+                            <td className="py-3 pr-4 font-medium min-w-0 wrap-anywhere">
+                              {formatTopicDisplay(sub.topic_text)}
+                            </td>
+                            <td className="py-3 text-[color:var(--color-muted)]">
+                              <span>{name} ({user?.email ?? "—"})</span>
+                              {session.submission_cap !== null && (isAtCap || isOverCap) && (
+                                <span
+                                  className={`ml-2 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums ${
+                                    isOverCap
+                                      ? "border-[color:rgba(249,115,22,0.35)] bg-[color:rgba(249,115,22,0.12)] text-[color:rgb(251,146,60)]"
+                                      : "border-[color:var(--color-border)] bg-[color:var(--color-surface-elevated)] text-[color:var(--color-muted)]"
+                                  }`}
+                                >
+                                  {userTotal}/{session.submission_cap}
+                                </span>
+                              )}
+                            </td>
                             <td className="py-3 text-right">
                               <form action={deleteSubmission} className="inline">
                                 <input type="hidden" name="id" value={sub.id} />

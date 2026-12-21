@@ -283,7 +283,17 @@ export default async function HistoryDetailPage({
         {/* Configuration Details */}
         <section className="rounded-2xl border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-6">
           <h2 className="text-lg font-semibold mb-4">Configuration</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+            <div>
+              <span className="block text-xs uppercase tracking-wider text-[color:var(--color-muted)]">
+                Submission Cap
+              </span>
+              <span className="mt-1 block font-medium">
+                {session.submission_cap !== null
+                  ? `${session.submission_cap} ${pluralize(session.submission_cap, "topic", "topics")} per user`
+                  : "Unlimited"}
+              </span>
+            </div>
             <div>
               <span className="block text-xs uppercase tracking-wider text-[color:var(--color-muted)]">
                 Podium Size

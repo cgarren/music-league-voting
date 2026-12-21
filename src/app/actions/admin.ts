@@ -42,6 +42,15 @@ const createSessionSchema = z.object({
     (v) => (v === "" || v == null ? 12 : v),
     z.coerce.number().int().min(1).max(50),
   ),
+  submission_cap: z.preprocess(
+    (v) => (v === "" || v == null ? null : v),
+    z.coerce
+      .number()
+      .int()
+      .min(1, "Cap must be at least 1.")
+      .max(1000, "Cap cannot exceed 1000.")
+      .nullable(),
+  ),
 });
 
 export async function createSession(formData: FormData): Promise<void> {
@@ -50,6 +59,7 @@ export async function createSession(formData: FormData): Promise<void> {
     name: formData.get("name"),
     sheet_url: formData.get("sheet_url") || undefined,
     results_podium_count: formData.get("results_podium_count"),
+    submission_cap: formData.get("submission_cap"),
   });
 
   const db = createAdminClient();
@@ -69,6 +79,7 @@ export async function createSession(formData: FormData): Promise<void> {
     name: parsed.name,
     sheet_url: parsed.sheet_url ?? null,
     results_podium_count: parsed.results_podium_count,
+    submission_cap: parsed.submission_cap,
   });
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
@@ -655,7 +666,12 @@ export async function addManualTopic(payload: {
 const updateSubmissionCapSchema = z.object({
   submission_cap: z.preprocess(
     (v) => (v === "" || v == null ? null : v),
-    z.coerce.number().int().min(1, "Cap must be at least 1.").nullable()
+    z.coerce
+      .number()
+      .int()
+      .min(1, "Cap must be at least 1.")
+      .max(1000, "Cap cannot exceed 1000.")
+      .nullable(),
   ),
 });
 
@@ -668,10 +684,13 @@ export async function updateSubmissionCap(formData: FormData): Promise<void> {
   const db = createAdminClient();
   const { data: session } = await db
     .from("sessions")
-    .select("id")
+    .select("id, phase")
     .is("archived_at", null)
     .maybeSingle();
   if (!session) throw new Error("No active session.");
+  if (!["setup", "submitting"].includes(session.phase)) {
+    throw new Error("Submission cap can only be changed during setup or submissions.");
+  }
 
   const { error } = await db
     .from("sessions")
@@ -681,6 +700,7 @@ export async function updateSubmissionCap(formData: FormData): Promise<void> {
 
   revalidatePath("/admin");
   revalidatePath("/submit");
+  revalidatePath("/");
 }
 
 export async function deleteSubmission(formData: FormData): Promise<void> {

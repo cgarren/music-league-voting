@@ -5,6 +5,7 @@ import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeTopic } from "@/lib/normalize";
+import { pluralize } from "@/lib/pluralize";
 
 const submitTopicSchema = z.object({
   topic: z
@@ -66,7 +67,7 @@ export async function submitTopic(formData: FormData): Promise<void> {
 
     if ((count ?? 0) >= session.submission_cap) {
       throw new Error(
-        `You have reached the submission limit of ${session.submission_cap} topics.`,
+        `You have reached the submission limit of ${session.submission_cap} ${pluralize(session.submission_cap, "topic", "topics")}.`,
       );
     }
   }

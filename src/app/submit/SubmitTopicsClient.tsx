@@ -54,7 +54,11 @@ export function SubmitTopicsClient({
     (s) => s.user_id === currentUserId
   );
   const userCount = userSubmissions.length;
-  const isCapReached = submissionCap !== null && submissionCap > 0 && userCount >= submissionCap;
+  const hasCap = submissionCap !== null && submissionCap > 0;
+  const isCapReached = hasCap && userCount >= submissionCap;
+  const remaining = hasCap ? Math.max(0, submissionCap - userCount) : null;
+  const isLastSlot = hasCap && remaining === 1;
+  const isOverCap = hasCap && userCount > submissionCap;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -71,12 +75,15 @@ export function SubmitTopicsClient({
       return;
     }
 
-    // Client-side duplicate check
-    const isDuplicate = optimisticSubmissions.some(
-      (s) => s.topic_text.toLowerCase().replace(/\s+/g, " ") === trimmed.toLowerCase().replace(/\s+/g, " ")
-    );
+    // Client-side duplicate check (matches DB normalization)
+    const normalizedTrimmed = normalizeTopic(trimmed);
+    const isDuplicate =
+      normalizedTrimmed.length > 0 &&
+      userSubmissions.some(
+        (s) => normalizeTopic(s.topic_text) === normalizedTrimmed
+      );
     if (isDuplicate) {
-      setError("This topic suggestion has already been submitted.");
+      setError("You have already submitted this topic suggestion.");
       return;
     }
 
@@ -119,19 +126,133 @@ export function SubmitTopicsClient({
         </p>
       </header>
 
-      {/* Cap notification */}
-      {submissionCap !== null && submissionCap > 0 && (
-        <div className="mb-6 rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-surface)] px-4 py-3 text-xs text-[color:var(--color-muted)] flex items-center justify-between">
-          <span>
-            Submission Cap: <strong className="text-[color:var(--color-accent)]">{submissionCap}</strong> topics per user.
-          </span>
-          <span>
-            You have submitted: <strong className="text-[color:var(--color-accent)]">{userCount}</strong> / {submissionCap}
-          </span>
+      {/* Cap / quota status card */}
+      {hasCap ? (
+        <div
+          className={`mb-6 rounded-2xl border p-4 transition-colors ${
+            isCapReached
+              ? "border-[color:var(--color-success)]/40 bg-[color:var(--color-success)]/10"
+              : isLastSlot
+                ? "border-[color:rgba(249,115,22,0.35)] bg-[color:rgba(249,115,22,0.1)]"
+                : "border-[color:var(--color-border)] bg-[color:var(--color-surface)]"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              {isCapReached ? (
+                <svg
+                  className="h-4 w-4 flex-none text-[color:var(--color-success)]"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  aria-hidden
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                </svg>
+              ) : null}
+              <span
+                className={
+                  isCapReached
+                    ? "text-[color:var(--color-success)]"
+                    : isLastSlot
+                      ? "text-[color:rgb(251,146,60)]"
+                      : "text-[color:var(--color-foreground)]"
+                }
+              >
+                {isCapReached
+                  ? isOverCap
+                    ? `All ${submissionCap} ${pluralize(submissionCap, "slot", "slots")} used (limit lowered)`
+                    : `All ${submissionCap} ${pluralize(submissionCap, "submission", "submissions")} used`
+                  : `${remaining} ${pluralize(remaining ?? 0, "submission", "submissions")} left`}
+              </span>
+            </div>
+            <span className="text-xs font-semibold tabular-nums text-[color:var(--color-muted)]">
+              <strong className="text-[color:var(--color-foreground)]">{userCount}</strong> / {submissionCap}
+            </span>
+          </div>
+
+          {submissionCap <= 12 ? (
+            <div
+              className="mt-3 flex gap-1.5"
+              role="progressbar"
+              aria-valuenow={Math.min(userCount, submissionCap)}
+              aria-valuemin={0}
+              aria-valuemax={submissionCap}
+              aria-label="Submission quota used"
+            >
+              {Array.from({ length: submissionCap }).map((_, idx) => {
+                const filled = idx < userCount;
+                return (
+                  <span
+                    key={idx}
+                    className={`h-2 flex-1 rounded-full transition-colors ${
+                      filled
+                        ? isCapReached
+                          ? "bg-[color:var(--color-success)]"
+                          : isLastSlot
+                            ? "bg-[color:rgb(251,146,60)]"
+                            : "bg-[color:var(--color-accent)]"
+                        : "bg-[color:var(--color-border)]"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <div
+              className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[color:var(--color-border)]"
+              role="progressbar"
+              aria-valuenow={Math.min(userCount, submissionCap)}
+              aria-valuemin={0}
+              aria-valuemax={submissionCap}
+              aria-label="Submission quota used"
+            >
+              <div
+                className={`h-full rounded-full transition-all ${
+                  isCapReached
+                    ? "bg-[color:var(--color-success)]"
+                    : isLastSlot
+                      ? "bg-[color:rgb(251,146,60)]"
+                      : "bg-[color:var(--color-accent)]"
+                }`}
+                style={{ width: `${Math.min(100, (userCount / submissionCap) * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-surface)] px-4 py-2.5 text-xs text-[color:var(--color-muted)]">
+          <span>Unlimited submissions enabled</span>
+          {userCount > 0 ? (
+            <span className="tabular-nums">
+              You&apos;ve submitted{" "}
+              <strong className="text-[color:var(--color-foreground)]">{userCount}</strong>{" "}
+              {pluralize(userCount, "topic", "topics")}
+            </span>
+          ) : null}
         </div>
       )}
 
-      {/* Quick Add Form — sticky so it stays visible while scrolling through the list */}
+      {/* Quick Add Form (or calm limit-reached card) */}
+      {isCapReached ? (
+        <div className="mb-8 rounded-2xl border border-[color:var(--color-success)]/30 bg-[color:var(--color-surface)] p-6 text-center">
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[color:var(--color-success)]/15 text-[color:var(--color-success)]">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+          </div>
+          <h2 className="mt-3 text-base font-semibold text-[color:var(--color-foreground)]">
+            Thanks for your {pluralize(userCount, "submission", "submissions")}!
+          </h2>
+          <p className="mt-1.5 mx-auto max-w-md text-pretty text-sm text-[color:var(--color-muted)]">
+            You&apos;ve reached the limit of {submissionCap}{" "}
+            {pluralize(submissionCap ?? 0, "topic", "topics")} per user. Browse
+            everyone&apos;s ideas below — you&apos;ll be able to vote on them once
+            Round 1 opens. Need to swap one out? Ask the admin to remove it.
+          </p>
+        </div>
+      ) : (
       <div className="sticky top-0 z-10 -mx-6 px-6 pt-4 pb-4 bg-[color:var(--color-background)]/90 backdrop-blur border-b border-[color:var(--color-border)] mb-8">
         <form
           ref={formRef}
@@ -152,18 +273,14 @@ export function SubmitTopicsClient({
                   type="text"
                   name="topic"
                   autoComplete="off"
-                  autoFocus={!isCapReached}
+                  autoFocus
                   value={topicText}
                   onChange={(e) => {
                     setError(null);
                     setTopicText(e.target.value.slice(0, MAX_TOPIC_LEN));
                   }}
-                  disabled={pending || isCapReached}
-                  placeholder={
-                    isCapReached
-                      ? "You have reached your submission limit."
-                      : "Enter a topic idea..."
-                  }
+                  disabled={pending}
+                  placeholder="Enter a topic idea..."
                   className="w-full rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-background)] px-4 py-3 pr-16 text-sm font-medium text-pretty outline-none focus:border-[color:var(--color-accent)]/80 disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] tabular-nums text-[color:var(--color-muted)]">
@@ -209,7 +326,7 @@ export function SubmitTopicsClient({
 
             <button
               type="submit"
-              disabled={pending || isCapReached || !topicText.trim()}
+              disabled={pending || !topicText.trim()}
               className="w-full sm:w-auto self-end rounded-full bg-[color:var(--color-accent)] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[color:var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-50 transition-colors shadow-md shadow-[color:var(--color-accent)]/10"
             >
               {pending ? "Adding..." : "Add Suggestion"}
@@ -217,6 +334,7 @@ export function SubmitTopicsClient({
           </div>
         </form>
       </div>
+      )}
 
       {/* Submissions List */}
       <section>
