@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     "How Music League Topic Voting collects, uses, and protects your information.",
 };
 
-const CONTACT_EMAIL = "privacy@vote.musicleague.com";
+const CONTACT_EMAIL = "help@vote.musicleaguewrapped.com";
 
 export default function PrivacyPage() {
   return (
