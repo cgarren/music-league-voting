@@ -78,6 +78,14 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <NavBar />
         <main className="flex flex-1 flex-col">{children}</main>
+        <footer className="py-4 text-center">
+          <Link
+            href="/privacy"
+            className="text-[11px] text-[color:var(--color-muted)]/60 transition-colors hover:text-[color:var(--color-muted)]"
+          >
+            Privacy
+          </Link>
+        </footer>
       </body>
     </html>
   );
