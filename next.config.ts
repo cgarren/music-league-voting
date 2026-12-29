@@ -17,6 +17,11 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
   },
+  // Permanently prevent search engine indexing across all routes and asset types.
+  {
+    key: "X-Robots-Tag",
+    value: "noindex, nofollow",
+  },
   // Conservative CSP — allows Supabase endpoints and Google OAuth popups.
   // Inline styles are allowed for Next.js runtime CSS-in-JS; scripts stick to
   // 'self' + 'unsafe-inline' which Next requires for its hydration bootstrap.
