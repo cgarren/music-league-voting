@@ -17,6 +17,14 @@ export const metadata: Metadata = {
   title: "Music League Topic Voting",
   description:
     "Vote on weekly Music League topics: pick your favorites, then rank the top ten.",
+  robots: {
+    index: false,
+    follow: false,
+    googleBot: {
+      index: false,
+      follow: false,
+    },
+  },
 };
 
 async function NavBar() {
